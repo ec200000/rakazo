@@ -99,7 +99,11 @@ describe("deploymentUnits", () => {
         name: "ops",
         skills: [expect.objectContaining({ name: "runbook" })],
       }),
-      { source: "deployment:plugin:https://git.example.test/team/plugins", unavailable: true },
+      {
+        source: "deployment:plugin:https://git.example.test/team/plugins",
+        unavailable: true,
+        reason: "https://git.example.test/team/plugins: unreachable",
+      },
     ]);
   });
 

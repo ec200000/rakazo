@@ -142,6 +142,73 @@ export function gitEnvironment(
   return env;
 }
 
+/**
+ * Several `git.hosts` maps as one: an earlier map's entry for a host wins. A person's own hosts
+ * come first, then their Integrations connections, then the server's file.
+ */
+export function mergeGitHosts(...maps: GitHosts[]): Map<string, GitHostCredentials> {
+  const merged = new Map<string, GitHostCredentials>();
+  for (const map of maps)
+    for (const [host, entry] of map) {
+      const key = host.toLowerCase();
+      const current = merged.get(key);
+      // An earlier entry without a token still takes a later one's token for the same host.
+      if (!current) merged.set(key, entry);
+      else if (!current.token && entry.token) merged.set(key, { ...current, ...entry });
+    }
+  return merged;
+}
+
+export type GitBranches = { branches: string[]; defaultBranch: string | null };
+
+const MAX_BRANCHES = 2000;
+
+/** Parses `git ls-remote --symref <url> HEAD refs/heads/*`. */
+export function parseLsRemoteBranches(output: string): GitBranches {
+  let defaultBranch: string | null = null;
+  const branches: string[] = [];
+  for (const line of output.split("\n")) {
+    const symref = /^ref: refs\/heads\/(.+)\tHEAD$/.exec(line);
+    if (symref) {
+      defaultBranch = symref[1] ?? null;
+      continue;
+    }
+    const head = /^[a-f0-9]{40}\trefs\/heads\/(.+)$/.exec(line);
+    if (head?.[1] && branches.length < MAX_BRANCHES) branches.push(head[1]);
+  }
+  branches.sort((a, b) =>
+    a === defaultBranch ? -1 : b === defaultBranch ? 1 : a.localeCompare(b),
+  );
+  return { branches, defaultBranch };
+}
+
+/** The branches of a repository on an allowed host, with its default branch, read with git. */
+export async function listGitBranches(
+  gitUrl: string,
+  options: { hosts: GitHosts; signal?: AbortSignal; run?: GitRunner },
+): Promise<GitBranches> {
+  const credentials = gitHostCredentials(options.hosts, new URL(gitUrl).hostname);
+  if (!credentials) throw new Error("This git host isn't allowed here");
+  const run = options.run ?? runGit;
+  const dir = await mkdtemp(join(tmpdir(), "rakazo-git-"));
+  try {
+    const signal = AbortSignal.any([
+      ...(options.signal ? [options.signal] : []),
+      AbortSignal.timeout(GIT_TIMEOUT_MS),
+    ]);
+    const env = gitEnvironment(dir, gitUrl, credentials, await extraCaBundle());
+    const output = await run(["ls-remote", "--symref", "--", gitUrl, "HEAD", "refs/heads/*"], {
+      cwd: dir,
+      env,
+      signal,
+      maxBuffer: 8_000_000,
+    });
+    return parseLsRemoteBranches(output.toString("utf8"));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
 export type GitSnapshot = {
   sha: string;
   entries: PluginRepoEntry[];

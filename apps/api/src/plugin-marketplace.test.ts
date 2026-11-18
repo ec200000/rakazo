@@ -34,6 +34,8 @@ function setup(approvedRows: (typeof approved)[] = [], pluginRepoFetcher?: Plugi
   const router = createRouter({
     prisma: {
       pluginSubmission: { findMany: async () => approvedRows },
+      secret: { findFirst: async () => null },
+      capabilityInstall: { findMany: async () => [] },
       user: { findUnique: async () => ({ email: actor.email, emailVerified: true }) },
     } as never,
     pluginMarketplaceRead: read,

@@ -311,6 +311,10 @@ msgstr "{names} 保留自己的模型"
 msgid "{names} keeps its own model"
 msgstr "{names} 保留自己的模型"
 
+#: src/components/integrations/marketplace-inspector.tsx
+msgid "{option} (default)"
+msgstr "{option}（默认）"
+
 #. js-lingui-explicit-id
 #: src/lib/run-error.ts
 msgid "{provider} can't run this model."
@@ -1101,8 +1105,8 @@ msgid "Anthropic Messages"
 msgstr "Anthropic Messages"
 
 #: src/components/integrations/marketplace-inspector.tsx
-msgid "Any git server: Azure DevOps, GitLab, Gitea, GitHub and others. Add @branch to read a branch, or #folder to read one folder."
-msgstr "任何 git 服务器：Azure DevOps、GitLab、Gitea、GitHub 等。添加 @分支 读取某个分支，或添加 #文件夹 只读取一个文件夹。"
+msgid "Any git server: Azure DevOps, GitLab, Gitea, GitHub and others. Pick the branch below once it loads, or add #folder to read one folder."
+msgstr "任意 git 服务器：Azure DevOps、GitLab、Gitea、GitHub 等。加载后在下方选择分支，或添加 #folder 只读取一个文件夹。"
 
 #: src/pages/Paywall.tsx
 msgid "Any model, with your own key"
@@ -1159,6 +1163,10 @@ msgstr "外观：{label}"
 #: src/components/AskCard.tsx
 msgid "Apply"
 msgstr "应用"
+
+#: src/components/PersonalConfigSettings.tsx
+msgid "Apply again"
+msgstr "重新应用"
 
 #: src/components/teach/SkillDraftCard.tsx
 msgid "Approval boundaries"
@@ -1528,6 +1536,10 @@ msgstr "使用自己模型的 Bot"
 #: src/pages/memory-providers/SerenitySettingsForm.tsx
 msgid "Brain label"
 msgstr "Brain 标签"
+
+#: src/components/integrations/marketplace-inspector.tsx
+msgid "Branch"
+msgstr "分支"
 
 #: src/pages/shell/branch-box.tsx
 msgid "Branch name"
@@ -2633,6 +2645,10 @@ msgstr "无法退出空间"
 msgid "Could not list the files"
 msgstr "无法列出文件"
 
+#: src/components/integrations/marketplace-inspector.tsx
+msgid "Could not list this repository's branches"
+msgstr "无法列出此仓库的分支"
+
 #: src/components/ErrorBoundary.tsx
 #: src/components/PasskeySettings.tsx
 #: src/lib/user-devices.ts
@@ -2951,9 +2967,17 @@ msgstr "无法保存该语音模型"
 msgid "Could not save that voice"
 msgstr "无法保存该语音"
 
+#: src/pages/PluginsOverlay.tsx
+msgid "Could not save the connection"
+msgstr "无法保存连接"
+
 #: src/components/VaultSettings.tsx
 msgid "Could not save the credential"
 msgstr "无法保存凭据"
+
+#: src/components/integrations/marketplace-inspector.tsx
+msgid "Could not save the marketplace"
+msgstr "无法保存市场"
 
 #: src/pages/shell/repository-settings.tsx
 msgid "Could not save the repositories"
@@ -2962,6 +2986,10 @@ msgstr "无法保存仓库"
 #: src/pages/shell/message-cards.tsx
 msgid "Could not save this choice"
 msgstr "无法保存此选择"
+
+#: src/components/PersonalConfigSettings.tsx
+msgid "Could not save your config"
+msgstr "无法保存你的配置"
 
 #: src/pages/plugins/domain-search.tsx
 msgid "Could not search catalog"
@@ -3451,6 +3479,10 @@ msgstr "禁用工具"
 msgid "Disabled"
 msgstr "已禁用"
 
+#: src/components/PersonalConfigSettings.tsx
+msgid "Discard changes"
+msgstr "放弃更改"
+
 #: src/components/composer/HoldToTalk.tsx
 msgid "Discard recording"
 msgstr "丢弃录音"
@@ -3609,8 +3641,13 @@ msgstr "未启用 Echo"
 #: src/components/vault/VaultItemDetail.tsx
 #: src/pages/AccountSettingsOverlay.tsx
 #: src/pages/McpServersOverlay.tsx
+#: src/pages/plugins/manage-view.tsx
 msgid "Edit"
 msgstr "编辑"
+
+#: src/pages/plugins/source-form.tsx
+msgid "Edit {sourceName}"
+msgstr "编辑 {sourceName}"
 
 #: src/components/AskCard.tsx
 msgid "Edit first"
@@ -4555,6 +4592,10 @@ msgstr "退出"
 msgid "Leave {0}?"
 msgstr "要退出 {0} 吗？"
 
+#: src/pages/plugins/source-form.tsx
+msgid "Leave empty to keep the current key."
+msgstr "留空则保留当前密钥。"
+
 #: src/components/SpaceMembersSettings.tsx
 msgid "Leave space"
 msgstr "退出空间"
@@ -4821,6 +4862,10 @@ msgstr "MCP 服务器"
 #: src/pages/shell/agent-import-plan.tsx
 msgid "MCP servers"
 msgstr "MCP 服务器"
+
+#: src/components/PersonalConfigSettings.tsx
+msgid "MCP servers, skills, plugins, marketplaces and git keys for your account only, in the same format as the server's rakazo.jsonc. Keys you connected in Integrations (for example Azure DevOps) are used for their server automatically."
+msgstr "仅用于你的账户的 MCP 服务器、技能、插件、市场和 git 密钥，格式与服务器的 rakazo.jsonc 相同。你在“集成”中连接的密钥（例如 Azure DevOps）会自动用于其服务器。"
 
 #: src/pages/model-settings/compatible-model-fields.tsx
 #: src/pages/onboarding/model-step.tsx
@@ -5124,6 +5169,11 @@ msgstr "已静音"
 #: src/components/ComputerProviderSettings.tsx
 msgid "My computers"
 msgstr "我的电脑"
+
+#: src/components/PersonalConfigSettings.tsx
+#: src/pages/settings-nav.ts
+msgid "My config"
+msgstr "我的配置"
 
 #: src/components/CreateOrganizationDialog.tsx
 #: src/components/teach/SkillDraftCard.tsx
@@ -6815,6 +6865,7 @@ msgstr "周六"
 
 #: src/components/ComputerProviderSettings.tsx
 #: src/components/PasskeySettings.tsx
+#: src/components/PersonalConfigSettings.tsx
 #: src/components/SecretAskCard.tsx
 #: src/components/SpendingLimitSettings.tsx
 #: src/components/teach/SkillDraftCard.tsx
@@ -6858,6 +6909,10 @@ msgstr "保存到保管库"
 msgid "Saved"
 msgstr "已保存"
 
+#: src/components/PersonalConfigSettings.tsx
+msgid "Saved and applied. Your bots use it from their next message."
+msgstr "已保存并应用。你的机器人会从下一条消息开始使用。"
+
 #: src/components/integrations/marketplace-inspector.tsx
 msgid "Saved marketplaces"
 msgstr "已保存的市场"
@@ -6865,6 +6920,10 @@ msgstr "已保存的市场"
 #: src/pages/ScratchpadSection.tsx
 msgid "Saved, but list refresh failed"
 msgstr "已保存，但列表刷新失败"
+
+#: src/components/PersonalConfigSettings.tsx
+msgid "Saved, but some of it could not be applied yet:"
+msgstr "已保存，但部分内容暂时无法应用："
 
 #: src/pages/model-settings/use-model-settings.ts
 msgid "Saved."
@@ -6878,6 +6937,7 @@ msgstr "正在保存工作区"
 msgid "Saving..."
 msgstr "正在保存…"
 
+#: src/components/PersonalConfigSettings.tsx
 #: src/components/SecretAskCard.tsx
 #: src/components/teach/SkillDraftCard.tsx
 #: src/components/vault/VaultItemEditor.tsx
@@ -7900,6 +7960,10 @@ msgstr "此操作无法撤销。"
 msgid "this computer"
 msgstr "这台电脑"
 
+#: src/pages/plugins/source-form.tsx
+msgid "This connection uses the server's address; you can change your key."
+msgstr "此连接使用服务器的地址；你可以更改你的密钥。"
+
 #. js-lingui-explicit-id
 #: src/lib/run-error.ts
 msgid "This connection's request limit is too small. Choose another model."
@@ -7934,6 +7998,10 @@ msgstr "此邀请链接已失效。"
 #: src/pages/HostComputerPrompt.tsx
 msgid "this Mac"
 msgstr "这台 Mac"
+
+#: src/components/integrations/marketplace-inspector.tsx
+msgid "This marketplace comes from the server. Saving keeps your branch choice in your own config; it changes nothing for anyone else."
+msgstr "此市场来自服务器。保存会把你的分支选择记在你自己的配置中，不会影响其他人。"
 
 #. js-lingui-explicit-id
 #: src/lib/run-error.ts
@@ -8407,6 +8475,10 @@ msgstr "使用 Rakazo 额度"
 msgid "Use the Jenkins job's path as in its URL after /job/, e.g. team/job/app."
 msgstr "使用 Jenkins 任务 URL 中 /job/ 之后的路径，例如 team/job/app。"
 
+#: src/components/integrations/marketplace-inspector.tsx
+msgid "Use this branch"
+msgstr "使用此分支"
+
 #: src/pages/memory-providers/HonchoSettingsForm.tsx
 msgid "Use up to 512 letters, digits, _ or -."
 msgstr "最多 512 个字母、数字、_ 或 -。"
@@ -8469,6 +8541,10 @@ msgstr "保管库"
 #: src/pages/plugins/source-form.tsx
 msgid "Verify and add"
 msgstr "校验并添加"
+
+#: src/pages/plugins/source-form.tsx
+msgid "Verify and save"
+msgstr "验证并保存"
 
 #: src/pages/plugins/source-form.tsx
 msgid "Verifying…"
@@ -8842,6 +8918,10 @@ msgstr "你的 OpenRouter"
 #: src/components/SharedSpaceRules.tsx
 msgid "Your other spaces stay private"
 msgstr "你的其他空间仍保持私密"
+
+#: src/pages/settings-nav.ts
+msgid "Your own MCP servers, skills, plugins, marketplaces and git keys."
+msgstr "你自己的 MCP 服务器、技能、插件、市场和 git 密钥。"
 
 #: src/components/ModelCredits.tsx
 msgid "Your plan becomes {annualPrice} / year when your trial ends."

@@ -538,6 +538,79 @@ export async function prepareApiInstall(input: {
   };
 }
 
+/** Thrown when a connection's server rejects the key or cannot be reached while adding it. */
+export class ConnectionCheckError extends Error {
+  override name = "ConnectionCheckError";
+}
+
+/**
+ * Signs in to a connection the way its tools will: calls its "who am I" operation (Azure DevOps,
+ * Jenkins, an OpenShift cluster) with the key, so a wrong URL or key fails when the person adds
+ * or edits it instead of the first time a bot uses it. Returns who the key belongs to, or null
+ * for a connection without such an operation (its OpenAPI document was already read).
+ */
+export async function verifyApiConnection(input: {
+  source: string;
+  config: Record<string, unknown>;
+  credential?: string;
+  signal?: AbortSignal;
+  remote?: RemoteConnectorDependencies;
+  allowPrivateEndpoint?: boolean;
+}): Promise<{ user: string | null } | null> {
+  const config = ApiConfigSchema.parse(input.config);
+  const operation = config.operations.find(
+    (candidate) => candidate.method === "GET" && /(^|_)whoami$/.test(candidate.id),
+  );
+  if (!operation) return null;
+  const host = new URL(input.source).host;
+  let result: { error?: boolean; status: number; data: unknown };
+  try {
+    result = (await executeApiOperation(
+      input.source,
+      config,
+      operation,
+      {},
+      input.credential,
+      combineSignals(input.signal, AbortSignal.timeout(20_000)),
+      { ...input.remote, allowPrivateEndpoint: input.allowPrivateEndpoint },
+    )) as { error?: boolean; status: number; data: unknown };
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new ConnectionCheckError(`Could not reach ${host}: ${reason}`);
+  }
+  const { status, data } = result;
+  if (status === 401 || status === 403)
+    throw new ConnectionCheckError(
+      `${host} rejected this key (HTTP ${status}). Check the token, the user name and the token's permissions.`,
+    );
+  if (status === 404)
+    throw new ConnectionCheckError(
+      `${host} has no such address (HTTP 404). Check the URL, including the collection or path.`,
+    );
+  if (result.error || status >= 300)
+    throw new ConnectionCheckError(`${host} answered HTTP ${status} when signing in.`);
+  // Azure DevOps Server answers a bad token with its sign-in page (HTTP 203, HTML).
+  if (status === 203 || typeof data !== "object" || data === null)
+    throw new ConnectionCheckError(
+      `${host} did not accept this key: it answered with a sign-in page instead of your account.`,
+    );
+  const record = data as Record<string, unknown>;
+  const ado = record.authenticatedUser as Record<string, unknown> | undefined;
+  const user =
+    (typeof ado?.providerDisplayName === "string" && ado.providerDisplayName) ||
+    (typeof record.fullName === "string" && record.fullName) ||
+    (typeof record.id === "string" && record.id) ||
+    (typeof (record.metadata as Record<string, unknown> | undefined)?.name === "string" &&
+      ((record.metadata as Record<string, unknown>).name as string)) ||
+    null;
+  // Jenkins lets anyone read /me and calls them "anonymous" when the key did not sign in.
+  if (user?.toLowerCase() === "anonymous")
+    throw new ConnectionCheckError(
+      `${host} treated this key as anonymous. Check the user name and the token.`,
+    );
+  return { user };
+}
+
 async function loadOpenApiDocument(
   url: URL,
   headers: Record<string, string>,

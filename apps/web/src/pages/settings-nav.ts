@@ -1,5 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import {
+  Braces,
   Brain,
   Building2,
   CloudDownload,
@@ -50,6 +51,12 @@ export function useSettingsNavItems(available: {
       label: t`Vault`,
       icon: KeyRound,
       description: t`Logins and keys your bots can use.`,
+    },
+    {
+      id: "config",
+      label: t`My config`,
+      icon: Braces,
+      description: t`Your own MCP servers, skills, plugins, marketplaces and git keys.`,
     },
     ...(available.wallet
       ? [

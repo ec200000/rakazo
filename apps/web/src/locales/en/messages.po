@@ -311,6 +311,10 @@ msgstr "{names} keep their own model"
 msgid "{names} keeps its own model"
 msgstr "{names} keeps its own model"
 
+#: src/components/integrations/marketplace-inspector.tsx
+msgid "{option} (default)"
+msgstr "{option} (default)"
+
 #. js-lingui-explicit-id
 #: src/lib/run-error.ts
 msgid "{provider} can't run this model."
@@ -1101,8 +1105,8 @@ msgid "Anthropic Messages"
 msgstr "Anthropic Messages"
 
 #: src/components/integrations/marketplace-inspector.tsx
-msgid "Any git server: Azure DevOps, GitLab, Gitea, GitHub and others. Add @branch to read a branch, or #folder to read one folder."
-msgstr "Any git server: Azure DevOps, GitLab, Gitea, GitHub and others. Add @branch to read a branch, or #folder to read one folder."
+msgid "Any git server: Azure DevOps, GitLab, Gitea, GitHub and others. Pick the branch below once it loads, or add #folder to read one folder."
+msgstr "Any git server: Azure DevOps, GitLab, Gitea, GitHub and others. Pick the branch below once it loads, or add #folder to read one folder."
 
 #: src/pages/Paywall.tsx
 msgid "Any model, with your own key"
@@ -1159,6 +1163,10 @@ msgstr "Appearance: {label}"
 #: src/components/AskCard.tsx
 msgid "Apply"
 msgstr "Apply"
+
+#: src/components/PersonalConfigSettings.tsx
+msgid "Apply again"
+msgstr "Apply again"
 
 #: src/components/teach/SkillDraftCard.tsx
 msgid "Approval boundaries"
@@ -1528,6 +1536,10 @@ msgstr "Bots with their own model"
 #: src/pages/memory-providers/SerenitySettingsForm.tsx
 msgid "Brain label"
 msgstr "Brain label"
+
+#: src/components/integrations/marketplace-inspector.tsx
+msgid "Branch"
+msgstr "Branch"
 
 #: src/pages/shell/branch-box.tsx
 msgid "Branch name"
@@ -2633,6 +2645,10 @@ msgstr "Could not leave space"
 msgid "Could not list the files"
 msgstr "Could not list the files"
 
+#: src/components/integrations/marketplace-inspector.tsx
+msgid "Could not list this repository's branches"
+msgstr "Could not list this repository's branches"
+
 #: src/components/ErrorBoundary.tsx
 #: src/components/PasskeySettings.tsx
 #: src/lib/user-devices.ts
@@ -2951,9 +2967,17 @@ msgstr "Could not save that speech model"
 msgid "Could not save that voice"
 msgstr "Could not save that voice"
 
+#: src/pages/PluginsOverlay.tsx
+msgid "Could not save the connection"
+msgstr "Could not save the connection"
+
 #: src/components/VaultSettings.tsx
 msgid "Could not save the credential"
 msgstr "Could not save the credential"
+
+#: src/components/integrations/marketplace-inspector.tsx
+msgid "Could not save the marketplace"
+msgstr "Could not save the marketplace"
 
 #: src/pages/shell/repository-settings.tsx
 msgid "Could not save the repositories"
@@ -2962,6 +2986,10 @@ msgstr "Could not save the repositories"
 #: src/pages/shell/message-cards.tsx
 msgid "Could not save this choice"
 msgstr "Could not save this choice"
+
+#: src/components/PersonalConfigSettings.tsx
+msgid "Could not save your config"
+msgstr "Could not save your config"
 
 #: src/pages/plugins/domain-search.tsx
 msgid "Could not search catalog"
@@ -3451,6 +3479,10 @@ msgstr "Disable a tool"
 msgid "Disabled"
 msgstr "Disabled"
 
+#: src/components/PersonalConfigSettings.tsx
+msgid "Discard changes"
+msgstr "Discard changes"
+
 #: src/components/composer/HoldToTalk.tsx
 msgid "Discard recording"
 msgstr "Discard recording"
@@ -3609,8 +3641,13 @@ msgstr "Echo not enabled"
 #: src/components/vault/VaultItemDetail.tsx
 #: src/pages/AccountSettingsOverlay.tsx
 #: src/pages/McpServersOverlay.tsx
+#: src/pages/plugins/manage-view.tsx
 msgid "Edit"
 msgstr "Edit"
+
+#: src/pages/plugins/source-form.tsx
+msgid "Edit {sourceName}"
+msgstr "Edit {sourceName}"
 
 #: src/components/AskCard.tsx
 msgid "Edit first"
@@ -4555,6 +4592,10 @@ msgstr "Leave"
 msgid "Leave {0}?"
 msgstr "Leave {0}?"
 
+#: src/pages/plugins/source-form.tsx
+msgid "Leave empty to keep the current key."
+msgstr "Leave empty to keep the current key."
+
 #: src/components/SpaceMembersSettings.tsx
 msgid "Leave space"
 msgstr "Leave space"
@@ -4821,6 +4862,10 @@ msgstr "MCP server"
 #: src/pages/shell/agent-import-plan.tsx
 msgid "MCP servers"
 msgstr "MCP servers"
+
+#: src/components/PersonalConfigSettings.tsx
+msgid "MCP servers, skills, plugins, marketplaces and git keys for your account only, in the same format as the server's rakazo.jsonc. Keys you connected in Integrations (for example Azure DevOps) are used for their server automatically."
+msgstr "MCP servers, skills, plugins, marketplaces and git keys for your account only, in the same format as the server's rakazo.jsonc. Keys you connected in Integrations (for example Azure DevOps) are used for their server automatically."
 
 #: src/pages/model-settings/compatible-model-fields.tsx
 #: src/pages/onboarding/model-step.tsx
@@ -5124,6 +5169,11 @@ msgstr "Muted"
 #: src/components/ComputerProviderSettings.tsx
 msgid "My computers"
 msgstr "My computers"
+
+#: src/components/PersonalConfigSettings.tsx
+#: src/pages/settings-nav.ts
+msgid "My config"
+msgstr "My config"
 
 #: src/components/CreateOrganizationDialog.tsx
 #: src/components/teach/SkillDraftCard.tsx
@@ -6815,6 +6865,7 @@ msgstr "Saturday"
 
 #: src/components/ComputerProviderSettings.tsx
 #: src/components/PasskeySettings.tsx
+#: src/components/PersonalConfigSettings.tsx
 #: src/components/SecretAskCard.tsx
 #: src/components/SpendingLimitSettings.tsx
 #: src/components/teach/SkillDraftCard.tsx
@@ -6858,6 +6909,10 @@ msgstr "Save to Vault"
 msgid "Saved"
 msgstr "Saved"
 
+#: src/components/PersonalConfigSettings.tsx
+msgid "Saved and applied. Your bots use it from their next message."
+msgstr "Saved and applied. Your bots use it from their next message."
+
 #: src/components/integrations/marketplace-inspector.tsx
 msgid "Saved marketplaces"
 msgstr "Saved marketplaces"
@@ -6865,6 +6920,10 @@ msgstr "Saved marketplaces"
 #: src/pages/ScratchpadSection.tsx
 msgid "Saved, but list refresh failed"
 msgstr "Saved, but list refresh failed"
+
+#: src/components/PersonalConfigSettings.tsx
+msgid "Saved, but some of it could not be applied yet:"
+msgstr "Saved, but some of it could not be applied yet:"
 
 #: src/pages/model-settings/use-model-settings.ts
 msgid "Saved."
@@ -6878,6 +6937,7 @@ msgstr "Saving your workspace"
 msgid "Saving..."
 msgstr "Saving..."
 
+#: src/components/PersonalConfigSettings.tsx
 #: src/components/SecretAskCard.tsx
 #: src/components/teach/SkillDraftCard.tsx
 #: src/components/vault/VaultItemEditor.tsx
@@ -7900,6 +7960,10 @@ msgstr "This cannot be undone."
 msgid "this computer"
 msgstr "this computer"
 
+#: src/pages/plugins/source-form.tsx
+msgid "This connection uses the server's address; you can change your key."
+msgstr "This connection uses the server's address; you can change your key."
+
 #. js-lingui-explicit-id
 #: src/lib/run-error.ts
 msgid "This connection's request limit is too small. Choose another model."
@@ -7934,6 +7998,10 @@ msgstr "This invite link is no longer valid."
 #: src/pages/HostComputerPrompt.tsx
 msgid "this Mac"
 msgstr "this Mac"
+
+#: src/components/integrations/marketplace-inspector.tsx
+msgid "This marketplace comes from the server. Saving keeps your branch choice in your own config; it changes nothing for anyone else."
+msgstr "This marketplace comes from the server. Saving keeps your branch choice in your own config; it changes nothing for anyone else."
 
 #. js-lingui-explicit-id
 #: src/lib/run-error.ts
@@ -8407,6 +8475,10 @@ msgstr "Use Rakazo credits"
 msgid "Use the Jenkins job's path as in its URL after /job/, e.g. team/job/app."
 msgstr "Use the Jenkins job's path as in its URL after /job/, e.g. team/job/app."
 
+#: src/components/integrations/marketplace-inspector.tsx
+msgid "Use this branch"
+msgstr "Use this branch"
+
 #: src/pages/memory-providers/HonchoSettingsForm.tsx
 msgid "Use up to 512 letters, digits, _ or -."
 msgstr "Use up to 512 letters, digits, _ or -."
@@ -8469,6 +8541,10 @@ msgstr "Vault"
 #: src/pages/plugins/source-form.tsx
 msgid "Verify and add"
 msgstr "Verify and add"
+
+#: src/pages/plugins/source-form.tsx
+msgid "Verify and save"
+msgstr "Verify and save"
 
 #: src/pages/plugins/source-form.tsx
 msgid "Verifying…"
@@ -8842,6 +8918,10 @@ msgstr "Your OpenRouter"
 #: src/components/SharedSpaceRules.tsx
 msgid "Your other spaces stay private"
 msgstr "Your other spaces stay private"
+
+#: src/pages/settings-nav.ts
+msgid "Your own MCP servers, skills, plugins, marketplaces and git keys."
+msgstr "Your own MCP servers, skills, plugins, marketplaces and git keys."
 
 #: src/components/ModelCredits.tsx
 msgid "Your plan becomes {annualPrice} / year when your trial ends."

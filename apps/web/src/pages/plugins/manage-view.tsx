@@ -29,6 +29,7 @@ export function ManageView({
   sourceError,
   confirmingSource,
   onRemoveSource,
+  onEditSource,
   onOpenMcp,
   installedSelection,
   pluginServers,
@@ -45,6 +46,7 @@ export function ManageView({
   /** The source whose removal asks again because it reaches other spaces. */
   confirmingSource: string | null;
   onRemoveSource: (install: CapabilityInstall) => void;
+  onEditSource: (install: CapabilityInstall) => void;
   onOpenMcp?: () => void;
   installedSelection: (install: CapabilityInstall) => PluginSelection;
   pluginServers: (install: CapabilityInstall | undefined) => McpServer[];
@@ -146,6 +148,16 @@ export function ManageView({
                       />
                     </span>
                   </span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    data-testid="tool-source-edit"
+                    disabled={pending === source.id}
+                    onClick={() => onEditSource(source)}
+                  >
+                    <Trans>Edit</Trans>
+                  </Button>
                   <Button
                     type="button"
                     variant={confirmingSource === source.id ? "destructive" : "secondary"}

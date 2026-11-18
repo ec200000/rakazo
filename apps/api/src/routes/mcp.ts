@@ -22,7 +22,7 @@ import {
   serverAvailability,
   serverSecretSpace,
 } from "../availability.js";
-import { isDeploymentInstall } from "../deployment-capabilities.js";
+import { isDeploymentInstall, managedInstallMessage } from "../deployment-capabilities.js";
 import {
   queueMcpConnectedRun,
   resolveMcpApprovalCards,
@@ -69,6 +69,8 @@ export function mcpRoutes(ctx: RouterContext) {
       throw new ORPCError("FORBIDDEN", {
         message: "This server is set by the server's administrator and can't be changed here",
       });
+    const managed = managedInstallMessage(install);
+    if (managed) throw new ORPCError("FORBIDDEN", { message: managed });
   };
   return {
     mcp: {

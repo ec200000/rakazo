@@ -65,6 +65,14 @@ export const DeploymentGitHostSchema = z
   })
   .strict();
 
+/** A git branch name: no spaces, no leading dash, no "..", as git itself requires. */
+export const MarketplaceBranch = z
+  .string()
+  .trim()
+  .min(1)
+  .max(200)
+  .regex(/^(?!-)(?!.*\.\.)[^\s~^:?*[\\]+$/, "Not a valid branch name");
+
 const HttpsGitUrl = z
   .string()
   .url()
@@ -83,7 +91,16 @@ export const DeploymentConfigSchema = z
       .default([]),
     /** Plugin catalogs offered in Integrations, besides or instead of the built-in ones. */
     marketplaces: z
-      .array(z.object({ name: z.string().trim().min(1).max(60), url: HttpsGitUrl }).strict())
+      .array(
+        z
+          .object({
+            name: z.string().trim().min(1).max(60),
+            url: HttpsGitUrl,
+            /** The branch to read; the repository's default branch when unset. */
+            branch: MarketplaceBranch.optional(),
+          })
+          .strict(),
+      )
       .max(20)
       .default([]),
     /** false hides the built-in public catalogs. */
@@ -99,6 +116,21 @@ export const DeploymentConfigSchema = z
   .strict();
 
 export type DeploymentConfig = z.infer<typeof DeploymentConfigSchema>;
+export type DeploymentMarketplace = DeploymentConfig["marketplaces"][number];
+
+/**
+ * A person's own config (Settings → My config): the same format as the server's file, applied
+ * to that account only. It may not read the server's environment or files, so `{env:}` and
+ * `{file:}`, skills from a path and plugins from a folder are refused when it is parsed.
+ */
+export const PersonalConfigSchema = z.object({
+  /** JSONC text as the person wrote it, comments included. */
+  text: z.string().max(200_000),
+  updatedAt: z.string().nullable(),
+  /** Why something in the config could not be applied now, e.g. a plugin that could not be read. */
+  problems: z.array(z.string()),
+});
+export type PersonalConfig = z.infer<typeof PersonalConfigSchema>;
 export type DeploymentMcp = z.infer<typeof DeploymentMcpSchema>;
 export type DeploymentSkill = z.infer<typeof DeploymentSkillSchema>;
 export type DeploymentGitHost = z.infer<typeof DeploymentGitHostSchema>;

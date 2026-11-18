@@ -16,12 +16,13 @@ import {
   Spinner,
 } from "@rakazo/ui-web";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, LayoutTemplate, X } from "lucide-react";
-import { useState } from "react";
+import { ChevronLeft, GitBranch, LayoutTemplate, X } from "lucide-react";
+import { useEffect, useState } from "react";
 import { useSpaceQueries } from "../../lib/query";
-import type { SavedMarketplace } from "../../lib/skill-marketplaces-pref";
 import { readSavedMarketplaces, writeSavedMarketplaces } from "../../lib/skill-marketplaces-pref";
+import { useSpaceRpc } from "../../lib/space-rpc";
 import { AgentSkills } from "../../pages/KnowledgeSection";
+import type { MarketplaceSave, MarketplaceSource } from "./marketplace-inspector";
 import { MarketplaceInspector } from "./marketplace-inspector";
 import type { PluginSelection } from "./plugin-marketplace";
 import {
@@ -33,6 +34,7 @@ import {
 } from "./plugin-marketplace";
 
 const NO_ENTRIES: PluginMarketplaceEntry[] = [];
+const NO_SOURCES: MarketplaceSource[] = [];
 const NO_SERVERS: never[] = [];
 const NOT_ASSIGNED = new Set<string>();
 
@@ -58,13 +60,43 @@ export function SkillsDialog({
   const [gitSource, setGitSource] = useState("");
   /** The marketplace view's repository; null when the view is closed, "" before one is entered. */
   const [marketplaceUrl, setMarketplaceUrl] = useState<string | null>(null);
-  const [savedMarketplaces, setSavedMarketplaces] = useState(readSavedMarketplaces);
-  function saveMarketplace(entry: SavedMarketplace) {
-    setSavedMarketplaces((list) => writeSavedMarketplaces([entry, ...list]));
+  const [marketplaceName, setMarketplaceName] = useState<string | undefined>(undefined);
+  const rpc = useSpaceRpc();
+  const sources = useQuery(queries.marketplace.sources.queryOptions());
+  const savedMarketplaces = sources.data ?? NO_SOURCES;
+  async function marketplacesChanged() {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: queries.marketplace.key() }),
+      queryClient.invalidateQueries({ queryKey: queries.personalConfig.key() }),
+    ]);
   }
-  function forgetMarketplace(url: string) {
-    setSavedMarketplaces((list) => writeSavedMarketplaces(list.filter((e) => e.url !== url)));
+  async function saveMarketplace(entry: MarketplaceSave) {
+    await rpc.marketplace.save(entry);
+    await marketplacesChanged();
   }
+  async function forgetMarketplace(name: string) {
+    await rpc.marketplace.forget({ name });
+    await marketplacesChanged();
+  }
+  // Marketplaces this browser saved before they moved to the person's config go there once.
+  useEffect(() => {
+    const local = readSavedMarketplaces();
+    if (!local.length) return;
+    // Cleared first so a render meanwhile can't move them twice; failures are put back.
+    writeSavedMarketplaces([]);
+    void (async () => {
+      const left = [];
+      for (const entry of local) {
+        try {
+          await rpc.marketplace.save({ name: entry.name.slice(0, 60), url: entry.url });
+        } catch {
+          left.push(entry);
+        }
+      }
+      if (left.length) writeSavedMarketplaces([...left, ...readSavedMarketplaces()]);
+      await queryClient.invalidateQueries({ queryKey: queries.marketplace.key() });
+    })();
+  }, [rpc, queryClient, queries]);
   const catalog = useQuery(
     queries.marketplace.catalog.queryOptions({ input: { query: "" }, staleTime: 60_000 }),
   );
@@ -125,9 +157,13 @@ export function SkillsDialog({
         <MarketplaceInspector
           key={marketplaceUrl}
           initialUrl={marketplaceUrl}
+          initialName={marketplaceName}
           saved={savedMarketplaces}
           installs={pluginInstalls}
-          back={back(() => setMarketplaceUrl(null))}
+          back={back(() => {
+            setMarketplaceUrl(null);
+            setMarketplaceName(undefined);
+          })}
           onOpen={setSelection}
           onSave={saveMarketplace}
           onForget={forgetMarketplace}
@@ -221,13 +257,22 @@ export function SkillsDialog({
             <div className="flex flex-wrap gap-2 px-2.5">
               {savedMarketplaces.map((entry) => (
                 <Button
-                  key={entry.url}
+                  key={entry.name}
                   variant="outline"
                   size="sm"
                   title={entry.url}
-                  onClick={() => setMarketplaceUrl(entry.url)}
+                  onClick={() => {
+                    setMarketplaceName(entry.name);
+                    setMarketplaceUrl(entry.branch ? `${entry.url}@${entry.branch}` : entry.url);
+                  }}
                 >
                   {entry.name}
+                  {entry.branch ? (
+                    <span className="flex items-center gap-0.5 text-muted-foreground">
+                      <GitBranch className="size-3" aria-hidden />
+                      {entry.branch}
+                    </span>
+                  ) : null}
                 </Button>
               ))}
             </div>

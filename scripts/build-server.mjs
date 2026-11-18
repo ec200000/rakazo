@@ -12,6 +12,11 @@ import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
 
 const builtins = new Set(builtinModules);
+/**
+ * Packages bundled into dist instead of resolved from node_modules: added after the published
+ * image was built, so an overlay image (infra/overlay) has them only inside its bundle.
+ */
+const BUNDLED = ["jsonc-parser"];
 
 /** esbuild options for bundling `entry` into `outfile`, shared with the lazy-vendor check. */
 export function serverBuildOptions(entry, outfile) {
@@ -36,6 +41,8 @@ export function serverBuildOptions(entry, outfile) {
               return { path: args.path, external: true };
             }
             if (args.path.startsWith("@rakazo/")) return undefined;
+            if (BUNDLED.some((name) => args.path === name || args.path.startsWith(`${name}/`)))
+              return undefined;
             const resolved = await builder.resolve(args.path, {
               kind: args.kind,
               resolveDir: args.resolveDir,

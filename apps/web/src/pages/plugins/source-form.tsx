@@ -1,5 +1,6 @@
 import { Trans } from "@lingui/react/macro";
 import type {
+  CapabilityInstall,
   IntegrationCatalogResult,
   IntegrationCatalogSurface,
   McpSourcePreset,
@@ -30,8 +31,11 @@ export function useSourceForm() {
   const [authType, setAuthType] = useState<"none" | "bearer" | "header">("bearer");
   const [authName, setAuthName] = useState("x-api-key");
   const [sourceHint, setSourceHint] = useState<string | null>(null);
+  /** The connection being edited; null when adding one. */
+  const [editing, setEditing] = useState<{ id: string; urlLocked: boolean } | null>(null);
 
   function start(kind: SourceKind, preset: McpSourcePreset | null) {
+    setEditing(null);
     setSourceKind(kind);
     setSourcePreset(preset);
     setSourceHint(null);
@@ -58,9 +62,30 @@ export function useSourceForm() {
     setSourceHint(surface.auth?.note ?? null);
   }
 
+  /** Opens an existing connection to change its name, URL or key. */
+  function startEdit(install: CapabilityInstall) {
+    const operations = Array.isArray(install.config.operations)
+      ? (install.config.operations as Array<{ id?: unknown }>)
+      : [];
+    // Azure DevOps and Jenkins use the server's address; only the person's key can change.
+    const urlLocked = operations.some(
+      (operation) =>
+        typeof operation.id === "string" &&
+        (operation.id.startsWith("ado_") || operation.id.startsWith("jenkins_")),
+    );
+    setEditing({ id: install.id, urlLocked });
+    setSourceKind(install.kind === "graphql" ? "graphql" : install.kind === "mcp" ? "mcp" : "api");
+    setSourcePreset(null);
+    setSourceHint(null);
+    setSourceName(install.name);
+    setSourceUrl(install.source);
+    setCredential("");
+  }
+
   function close() {
     setSourceKind(null);
     setSourceHint(null);
+    setEditing(null);
   }
 
   return {
@@ -78,7 +103,9 @@ export function useSourceForm() {
     authName,
     setAuthName,
     sourceHint,
+    editing,
     start,
+    startEdit,
     startFromCatalog,
     close,
   };
@@ -111,14 +138,18 @@ export function SourceFormView({
     authName,
     setAuthName,
     sourceHint,
+    editing,
   } = form;
   if (!sourceKind) return null;
-  const custom = !sourcePreset;
+  // Editing keeps the connection's authentication; only its name, URL and key change.
+  const custom = !sourcePreset && !editing;
   return (
     <div data-testid="integrations-source-form" className="max-w-xl space-y-6">
       <ViewTitle
         title={
-          sourcePreset ? (
+          editing ? (
+            <Trans>Edit {sourceName}</Trans>
+          ) : sourcePreset ? (
             sourcePreset.name
           ) : sourceKind === "mcp" ? (
             <Trans>MCP server</Trans>
@@ -154,6 +185,7 @@ export function SourceFormView({
             <Input
               id="source-url"
               value={sourceUrl}
+              disabled={editing?.urlLocked}
               onChange={(event) => setSourceUrl(event.target.value)}
               placeholder={
                 sourcePreset?.urlPlaceholder ??
@@ -201,7 +233,12 @@ export function SourceFormView({
             />
           </Field>
         ) : null}
-        {!custom || authType !== "none" ? (
+        {editing?.urlLocked ? (
+          <p className="-mt-2 text-body-sm text-muted-foreground">
+            <Trans>This connection uses the server's address; you can change your key.</Trans>
+          </p>
+        ) : null}
+        {editing || !custom || authType !== "none" ? (
           <Field>
             <FieldLabel htmlFor="source-credential">
               {sourcePreset?.credentialLabel ??
@@ -212,10 +249,15 @@ export function SourceFormView({
               type="password"
               autoComplete="new-password"
               value={credential}
+              placeholder={editing ? "••••••••" : undefined}
               onChange={(event) => setCredential(event.target.value)}
             />
             <FieldDescription>
-              <Trans>Credentials are encrypted and never sent to the model.</Trans>
+              {editing ? (
+                <Trans>Leave empty to keep the current key.</Trans>
+              ) : (
+                <Trans>Credentials are encrypted and never sent to the model.</Trans>
+              )}
             </FieldDescription>
           </Field>
         ) : null}
@@ -226,7 +268,13 @@ export function SourceFormView({
           </p>
         ) : null}
         <Button type="submit" disabled={installing}>
-          {installing ? <Trans>Verifying…</Trans> : <Trans>Verify and add</Trans>}
+          {installing ? (
+            <Trans>Verifying…</Trans>
+          ) : editing ? (
+            <Trans>Verify and save</Trans>
+          ) : (
+            <Trans>Verify and add</Trans>
+          )}
         </Button>
       </form>
     </div>

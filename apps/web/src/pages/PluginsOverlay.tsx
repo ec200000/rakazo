@@ -257,6 +257,24 @@ export function PluginsOverlay({
     if (!sourceKind) return;
     setSourceError(null);
     setPending("install-source");
+    if (sourceForm.editing) {
+      try {
+        await rpc.capabilities.updateConnection({
+          id: sourceForm.editing.id,
+          name: sourceName.trim() || undefined,
+          source: sourceForm.editing.urlLocked ? undefined : sourceUrl.trim() || undefined,
+          credential: credential.trim() || undefined,
+        });
+        sourceForm.close();
+        setView("manage");
+        await refresh();
+      } catch (err) {
+        setSourceError(errorText(err, t`Could not save the connection`));
+      } finally {
+        setPending(null);
+      }
+      return;
+    }
     try {
       const auth = {
         type: authType,
@@ -518,6 +536,12 @@ export function PluginsOverlay({
               sourceError={sourceError}
               confirmingSource={confirmingSource}
               onRemoveSource={(install) => void removeSource(install)}
+              onEditSource={(install) => {
+                setSourceError(null);
+                sourceForm.startEdit(install);
+                setSourceBack("manage");
+                setView("source");
+              }}
               onOpenMcp={onOpenMcp}
               installedSelection={installedSelection}
               pluginServers={pluginServers}

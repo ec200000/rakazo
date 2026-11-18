@@ -27,11 +27,36 @@ import { computerContext } from "./routes/shared.js";
 
 /** Sources of the installs this module owns; nothing else may start with it. */
 export const DEPLOYMENT_SOURCE_PREFIX = "deployment:";
-const CONFIG_SOURCE = `${DEPLOYMENT_SOURCE_PREFIX}config`;
+/** Sources of the installs a person's own config (Settings → My config) made. */
+export const PERSONAL_SOURCE_PREFIX = "personal:";
 const RETRY_MS = 60_000;
+
+/** Whose config an install follows: the server's file, or the person's own. */
+export type InstallOrigin = { prefix: string; name: string; description: string };
+export const SERVER_ORIGIN: InstallOrigin = {
+  prefix: DEPLOYMENT_SOURCE_PREFIX,
+  name: "Server configuration",
+  description: "Set by the server's administrator",
+};
+export const PERSONAL_ORIGIN: InstallOrigin = {
+  prefix: PERSONAL_SOURCE_PREFIX,
+  name: "My config",
+  description: "From your config (Settings → My config)",
+};
 
 export function isDeploymentInstall(install: { source: string } | null | undefined): boolean {
   return Boolean(install?.source.startsWith(DEPLOYMENT_SOURCE_PREFIX));
+}
+
+/** Why an install can't be changed or removed directly, or null when it can. */
+export function managedInstallMessage(
+  install: { source: string } | null | undefined,
+): string | null {
+  if (isDeploymentInstall(install))
+    return "This is set by the server's administrator and can't be changed here";
+  if (install?.source.startsWith(PERSONAL_SOURCE_PREFIX))
+    return "This comes from your config; change it in Settings → My config";
+  return null;
 }
 
 type UnitServer = { name: string; input: McpServerConfigInput; allBots: boolean };
@@ -48,7 +73,7 @@ export type DeploymentUnit = {
 };
 
 /** A plugin that could not be read now keeps whatever was installed from it before. */
-type UnitState = DeploymentUnit | { source: string; unavailable: true };
+type UnitState = DeploymentUnit | { source: string; unavailable: true; reason: string };
 
 function sha256(value: unknown): string {
   return `sha256:${createHash("sha256").update(JSON.stringify(value)).digest("hex")}`;
@@ -87,15 +112,16 @@ export async function deploymentUnits(
   config: DeploymentConfig,
   fetcher: PluginRepoFetcher | undefined,
   policy: unknown,
+  origin: InstallOrigin = SERVER_ORIGIN,
 ): Promise<UnitState[]> {
   const units: UnitState[] = [];
   const servers = configServers(config);
   const skills = deploymentSkills(config);
   if (servers.length || skills.length) {
     units.push({
-      source: CONFIG_SOURCE,
-      name: "Server configuration",
-      description: "Set by the server's administrator",
+      source: `${origin.prefix}config`,
+      name: origin.name,
+      description: origin.description,
       digest: sha256({ servers, skills, policy }),
       servers,
       skills,
@@ -103,7 +129,7 @@ export async function deploymentUnits(
     });
   }
   for (const source of config.plugins) {
-    const key = `${DEPLOYMENT_SOURCE_PREFIX}plugin:${source}`;
+    const key = `${origin.prefix}plugin:${source}`;
     try {
       const plugin = source.startsWith("/")
         ? parsePluginDirectory(await readPluginFolder(source))
@@ -134,11 +160,12 @@ export async function deploymentUnits(
         version: plugin.resolvedSha,
       });
     } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
       getLogger().error("deployment plugin could not be read", {
         "plugin.source": source,
-        error: error instanceof Error ? error.message : String(error),
+        error: reason,
       });
-      units.push({ source: key, unavailable: true });
+      units.push({ source: key, unavailable: true, reason: `${source}: ${reason}` });
     }
   }
   return units;
@@ -193,18 +220,14 @@ export type DeploymentSyncDeps = Pick<
   removeMcpServerInTransaction: Removal;
 };
 
-export function createDeploymentSync(config: DeploymentConfig, deps: DeploymentSyncDeps) {
+/** Installs config units into one account: the part the server's file and personal configs share. */
+function createInstallWriter(deps: DeploymentSyncDeps) {
   const log = getLogger();
   // Validation depends on these settings too, so a changed policy installs again.
   const policy = {
     stdio: mcpStdioPolicy(deps),
     privateEndpoints: mayUsePrivateEndpoint(deps),
   };
-  let units: UnitState[] | undefined;
-  let fingerprint = "";
-  const synced = new Map<string, string>();
-  const retryAt = new Map<string, number>();
-  const inFlight = new Map<string, Promise<void>>();
 
   /** Refuses a server this deployment would not run, as the MCP routes do, minus the admin check. */
   async function assertRunnable(server: UnitServer) {
@@ -312,7 +335,7 @@ export function createDeploymentSync(config: DeploymentConfig, deps: DeploymentS
             installId: install.id,
             slug: `${server.name.replace(/[^a-z0-9_-]/g, "-").slice(0, 48)}-${suffix}`,
             name: input.name,
-            description: input.description || `Set by the server's administrator`,
+            description: input.description || unit.description,
             transport: input.transport,
             endpoint: "endpoint" in input ? input.endpoint : null,
             command: "command" in input ? input.command : null,
@@ -366,13 +389,13 @@ export function createDeploymentSync(config: DeploymentConfig, deps: DeploymentS
     for (const event of notify) await deps.events.notify(event.threadId, event.seq);
   }
 
-  async function syncAccount(actor: Actor, wanted: UnitState[]) {
+  async function syncAccount(actor: Actor, wanted: UnitState[], prefix: string) {
     const existing = await runAsSystem("the account's deployment installs", () =>
       deps.prisma.capabilityInstall.findMany({
         where: {
           userId: actor.userId,
           kind: "plugin",
-          source: { startsWith: DEPLOYMENT_SOURCE_PREFIX },
+          source: { startsWith: prefix },
         },
         select: { id: true, source: true, digest: true },
       }),
@@ -401,6 +424,41 @@ export function createDeploymentSync(config: DeploymentConfig, deps: DeploymentS
     if (failures.length) throw new Error(failures.join("; "));
   }
 
+  return { policy, syncAccount };
+}
+
+/**
+ * Applies a person's own config to their account: its MCP servers and skills as one install and
+ * each plugin as another, like the server's file but marked as theirs. Returns what could not be
+ * applied now (a plugin that could not be read keeps what was installed from it before).
+ */
+export async function syncPersonalConfig(
+  deps: DeploymentSyncDeps,
+  actor: Actor,
+  config: DeploymentConfig,
+  fetcher: PluginRepoFetcher,
+): Promise<string[]> {
+  const writer = createInstallWriter(deps);
+  const units = await deploymentUnits(config, fetcher, writer.policy, PERSONAL_ORIGIN);
+  const problems = units.flatMap((unit) => ("unavailable" in unit ? [unit.reason] : []));
+  try {
+    await runAsTenant(actor, () => writer.syncAccount(actor, units, PERSONAL_SOURCE_PREFIX));
+  } catch (error) {
+    problems.push(...(error instanceof Error ? error.message : String(error)).split("; "));
+  }
+  return problems;
+}
+
+export function createDeploymentSync(config: DeploymentConfig, deps: DeploymentSyncDeps) {
+  const log = getLogger();
+  const writer = createInstallWriter(deps);
+  const policy = writer.policy;
+  let units: UnitState[] | undefined;
+  let fingerprint = "";
+  const synced = new Map<string, string>();
+  const retryAt = new Map<string, number>();
+  const inFlight = new Map<string, Promise<void>>();
+
   /** Installs the file's capabilities for this account once per process and file version. */
   async function ensure(actor: Actor): Promise<void> {
     if (!units) return;
@@ -410,7 +468,9 @@ export function createDeploymentSync(config: DeploymentConfig, deps: DeploymentS
     if (running) return running;
     const wanted = units;
     const version = fingerprint;
-    const run = runAsTenant(actor, () => syncAccount(actor, wanted))
+    const run = runAsTenant(actor, () =>
+      writer.syncAccount(actor, wanted, DEPLOYMENT_SOURCE_PREFIX),
+    )
       .then(() => {
         synced.set(actor.userId, version);
         retryAt.delete(actor.userId);

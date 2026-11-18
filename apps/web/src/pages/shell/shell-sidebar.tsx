@@ -191,9 +191,9 @@ export function ShellSidebar({
           setNewSpaceOpen={setNewSpaceOpen}
           setCreateBotOpen={setCreateBotOpen}
         />
-        {activityMode ? null : (
-          <WorkNav mini={mini} navigate={navigate} onNavigate={() => setMobileOpen(false)} />
-        )}
+        {/* Kept in the activity view too: the view is remembered per app, and hiding the work
+            pages there made them disappear in the desktop app. */}
+        <WorkNav mini={mini} navigate={navigate} onNavigate={() => setMobileOpen(false)} />
         {mini ||
         !(
           searchOpen ||

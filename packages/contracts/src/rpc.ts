@@ -68,6 +68,7 @@ import {
   ComputerUpdateSchema,
   RepoChangesSchema,
 } from "./computer.js";
+import { MarketplaceBranch, PersonalConfigSchema } from "./deployment-config.js";
 import {
   AccessGrantInputSchema,
   AccessGrantSchema,
@@ -1214,6 +1215,38 @@ export const appContract = {
     inspect: oc
       .input(z.object({ url: z.string().trim().min(1).max(2048) }))
       .output(PluginMarketplaceInspectionSchema),
+    /** A repository's branches and its default branch, read with the person's git access. */
+    branches: oc
+      .input(z.object({ url: z.string().trim().min(1).max(2048) }))
+      .output(z.object({ branches: z.array(z.string()), defaultBranch: z.string().nullable() })),
+    /**
+     * The marketplaces this person sees: the server's file and their own config. One of theirs
+     * with the same name as the server's replaces it for them (e.g. another branch).
+     */
+    sources: oc.output(
+      z.array(
+        z.object({
+          name: z.string(),
+          url: z.string(),
+          branch: z.string().nullable(),
+          origin: z.enum(["server", "personal"]),
+        }),
+      ),
+    ),
+    /** Adds a marketplace to the person's config, or replaces the one with its name or URL. */
+    save: oc
+      .input(
+        z.object({
+          name: z.string().trim().min(1).max(60),
+          url: z.string().trim().url().max(2048),
+          branch: MarketplaceBranch.nullable().optional(),
+        }),
+      )
+      .output(PersonalConfigSchema),
+    /** Removes a marketplace from the person's config. */
+    forget: oc
+      .input(z.object({ name: z.string().trim().min(1).max(60) }))
+      .output(PersonalConfigSchema),
     /** Admins only. */
     submissions: oc
       .input(z.object({ status: PluginSubmissionStatusSchema.default("pending") }))
@@ -1265,6 +1298,26 @@ export const appContract = {
       .input(z.object({ source: z.string().min(1).max(2048) }))
       .output(PluginPreviewSchema),
     remove: oc.input(z.object({ id: Id })).output(z.object({ ok: z.literal(true) })),
+    /**
+     * Changes a connection's name, URL or key (MCP, API or GraphQL). The new values are checked
+     * against the server, signing in where the connection can, before anything is saved; an
+     * empty key keeps the current one.
+     */
+    updateConnection: oc
+      .input(
+        z.object({
+          id: Id,
+          name: z.string().trim().min(1).max(120).optional(),
+          source: z.string().trim().min(1).max(2048).optional(),
+          credential: z.string().max(16_384).optional(),
+        }),
+      )
+      .output(CapabilityInstallSchema),
+  },
+  /** The person's own config (Settings → My config), applied to their account only. */
+  personalConfig: {
+    get: oc.output(PersonalConfigSchema),
+    save: oc.input(z.object({ text: z.string().max(200_000) })).output(PersonalConfigSchema),
   },
   mcp: {
     servers: {

@@ -1,11 +1,19 @@
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import type { CapabilityInstall, PluginMarketplaceInspection } from "@rakazo/contracts";
-import { Button, Field, FieldLabel, Input, SectionHeading, Spinner } from "@rakazo/ui-web";
+import {
+  Button,
+  Field,
+  FieldLabel,
+  Input,
+  NativeSelect,
+  NativeSelectOption,
+  SectionHeading,
+  Spinner,
+} from "@rakazo/ui-web";
 import { useQuery } from "@tanstack/react-query";
-import { Check, X } from "lucide-react";
+import { Check, GitBranch, X } from "lucide-react";
 import { useState } from "react";
 import { useSpaceQueries } from "../../lib/query";
-import type { SavedMarketplace } from "../../lib/skill-marketplaces-pref";
 import { errorText } from "../../lib/user-error";
 import type { PluginSelection } from "./plugin-marketplace";
 import { PluginLogo, pluginSelection, ROW_HOVER } from "./plugin-marketplace";
@@ -13,12 +21,57 @@ import { PluginLogo, pluginSelection, ROW_HOVER } from "./plugin-marketplace";
 type Plugin = PluginMarketplaceInspection["plugins"][number];
 const SKILLS_SHOWN = 6;
 
+/** A marketplace the person sees: from the server's file or their own config. */
+export type MarketplaceSource = {
+  name: string;
+  url: string;
+  branch: string | null;
+  origin: "server" | "personal";
+};
+
+/** A marketplace to save in the person's config. */
+export type MarketplaceSave = { name: string; url: string; branch: string | null };
+
 /**
- * Reads any git repository the server allows and lists every plugin and skill in it. Opening
- * one goes to the usual preview, which installs it. Saved repositories stay in this browser.
+ * Splits what the person typed into the repository, its branch (`@branch`) and folder
+ * (`#folder`). An Azure DevOps `version=GB<branch>` link gives its branch the same way.
+ */
+export function splitRepositoryUrl(input: string): {
+  repository: string;
+  branch: string | null;
+  folder: string;
+} {
+  const trimmed = input.trim().replace(/\/$/, "");
+  const match = /^([^@#\s]+?)(?:@([^#\s]+))?(#\S*)?$/.exec(trimmed);
+  let repository = match?.[1] ?? trimmed;
+  let branch = match?.[2] ?? null;
+  const folder = match?.[3] ?? "";
+  try {
+    const url = new URL(repository);
+    const version = url.searchParams.get("version");
+    if (version?.startsWith("GB")) {
+      branch ??= version.slice(2);
+      url.searchParams.delete("version");
+      repository = url.href.replace(/\?$/, "");
+    }
+  } catch {
+    // Not a URL yet; the server says what is wrong with it.
+  }
+  return { repository, branch, folder };
+}
+
+function joinRepositoryUrl(repository: string, branch: string | null, folder: string) {
+  return `${repository}${branch ? `@${branch}` : ""}${folder}`;
+}
+
+/**
+ * Reads any git repository the server allows and lists every plugin and skill in it, from the
+ * branch the person picks. Opening one goes to the usual preview, which installs it. Saved
+ * marketplaces live in the person's config, so every browser and the desktop app see them.
  */
 export function MarketplaceInspector({
   initialUrl,
+  initialName,
   saved,
   installs,
   back,
@@ -27,18 +80,33 @@ export function MarketplaceInspector({
   onForget,
 }: {
   initialUrl: string;
-  saved: SavedMarketplace[];
+  /** The saved marketplace this opened from; saving again keeps its name. */
+  initialName?: string;
+  saved: MarketplaceSource[];
   installs: CapabilityInstall[];
   back: React.ReactNode;
   onOpen: (selection: PluginSelection) => void;
-  onSave: (entry: SavedMarketplace) => void;
-  onForget: (url: string) => void;
+  onSave: (entry: MarketplaceSave) => Promise<void>;
+  onForget: (name: string) => Promise<void>;
 }) {
   const { t } = useLingui();
   const queries = useSpaceQueries();
+  const initial = splitRepositoryUrl(initialUrl);
   const [draft, setDraft] = useState(initialUrl);
-  const [url, setUrl] = useState(initialUrl);
+  const [repository, setRepository] = useState(initial.repository);
+  const [folder, setFolder] = useState(initial.folder);
+  const [branch, setBranch] = useState<string | null>(initial.branch);
+  const [name, setName] = useState(initialName);
   const [filter, setFilter] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const url = repository ? joinRepositoryUrl(repository, branch, folder) : "";
+  const branches = useQuery({
+    ...queries.marketplace.branches.queryOptions({ input: { url: repository } }),
+    enabled: Boolean(repository),
+    retry: false,
+    staleTime: 60_000,
+  });
   const inspection = useQuery({
     ...queries.marketplace.inspect.queryOptions({ input: { url } }),
     enabled: Boolean(url),
@@ -59,8 +127,41 @@ export function MarketplaceInspector({
     (sum, plugin) => sum + (plugin.skills?.length ?? 0),
     0,
   );
-  const isSaved = Boolean(data && saved.some((entry) => entry.url === data.url));
+  const defaultBranch = branches.data?.defaultBranch ?? null;
+  const chosenBranch = branch ?? defaultBranch;
+  const savedEntry = saved.find(
+    (entry) => (name && entry.name === name) || entry.url === repository,
+  );
+  // A saved marketplace with no branch follows the default branch.
+  const savedBranch = savedEntry ? (savedEntry.branch ?? defaultBranch) : undefined;
+  const isSaved =
+    Boolean(savedEntry) && savedEntry?.origin === "personal" && savedBranch === chosenBranch;
+  const branchOptions = [
+    ...(branches.data?.branches ?? []),
+    ...(chosenBranch && !branches.data?.branches.includes(chosenBranch) ? [chosenBranch] : []),
+  ];
 
+  async function save() {
+    if (!data) return;
+    setSaving(true);
+    setSaveError(null);
+    try {
+      const entryName = savedEntry?.name ?? name ?? data.name;
+      await onSave({
+        name: entryName,
+        url: repository,
+        // The default branch is left unset, so the marketplace follows it if it changes.
+        branch: chosenBranch && chosenBranch !== defaultBranch ? chosenBranch : null,
+      });
+      setName(entryName);
+    } catch (err) {
+      setSaveError(errorText(err, t`Could not save the marketplace`));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const personal = saved.filter((entry) => entry.origin === "personal");
   return (
     <div data-testid="skills-marketplace" className="space-y-6">
       <div className="flex items-center gap-2">
@@ -73,9 +174,13 @@ export function MarketplaceInspector({
         className="max-w-xl space-y-3"
         onSubmit={(event) => {
           event.preventDefault();
-          const next = draft.trim().replace(/\/$/, "");
-          if (next === url) void inspection.refetch();
-          else setUrl(next);
+          const next = splitRepositoryUrl(draft);
+          if (joinRepositoryUrl(next.repository, next.branch, next.folder) === url)
+            void inspection.refetch();
+          setRepository(next.repository);
+          setBranch(next.branch);
+          setFolder(next.folder);
+          setName(undefined);
         }}
       >
         <Field>
@@ -92,8 +197,8 @@ export function MarketplaceInspector({
           />
           <p className="text-body-sm text-muted-foreground">
             <Trans>
-              Any git server: Azure DevOps, GitLab, Gitea, GitHub and others. Add @branch to read a
-              branch, or #folder to read one folder.
+              Any git server: Azure DevOps, GitLab, Gitea, GitHub and others. Pick the branch below
+              once it loads, or add #folder to read one folder.
             </Trans>
           </p>
         </Field>
@@ -102,33 +207,82 @@ export function MarketplaceInspector({
         </Button>
       </form>
 
-      {saved.length ? (
+      {repository ? (
+        <Field className="max-w-xl">
+          <FieldLabel htmlFor="skills-marketplace-branch">
+            <Trans>Branch</Trans>
+          </FieldLabel>
+          {branches.error ? (
+            <p className="text-body-sm text-muted-foreground">
+              {errorText(branches.error, t`Could not list this repository's branches`)}
+            </p>
+          ) : (
+            <NativeSelect
+              id="skills-marketplace-branch"
+              data-testid="marketplace-branch"
+              value={chosenBranch ?? ""}
+              disabled={branches.isPending}
+              onChange={(event) => {
+                const next = event.target.value;
+                setBranch(next && next !== defaultBranch ? next : null);
+                setDraft(
+                  joinRepositoryUrl(
+                    repository,
+                    next && next !== defaultBranch ? next : null,
+                    folder,
+                  ),
+                );
+              }}
+            >
+              {branches.isPending ? (
+                <NativeSelectOption value={chosenBranch ?? ""}>{t`Loading…`}</NativeSelectOption>
+              ) : null}
+              {branchOptions.map((option) => (
+                <NativeSelectOption key={option} value={option}>
+                  {option === defaultBranch ? t`${option} (default)` : option}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          )}
+        </Field>
+      ) : null}
+
+      {personal.length ? (
         <div className="space-y-2">
           <h3 className="text-body font-medium text-muted-foreground">
             <Trans>Saved marketplaces</Trans>
           </h3>
           <div className="flex flex-wrap gap-2">
-            {saved.map((entry) => (
+            {personal.map((entry) => (
               <span
-                key={entry.url}
+                key={entry.name}
                 className="flex items-center rounded-full border border-border ps-3 text-body-sm"
               >
                 <button
                   type="button"
-                  className="max-w-64 truncate py-1 text-start hover:underline"
-                  title={entry.url}
+                  className="flex max-w-64 items-center gap-1.5 truncate py-1 text-start hover:underline"
+                  title={joinRepositoryUrl(entry.url, entry.branch, "")}
                   onClick={() => {
-                    setDraft(entry.url);
-                    setUrl(entry.url);
+                    setDraft(joinRepositoryUrl(entry.url, entry.branch, ""));
+                    setRepository(entry.url);
+                    setBranch(entry.branch);
+                    setFolder("");
+                    setName(entry.name);
                   }}
                 >
-                  {entry.name}
+                  <span className="truncate">{entry.name}</span>
+                  {entry.branch ? (
+                    <span className="flex items-center gap-0.5 text-muted-foreground">
+                      <GitBranch className="size-3" aria-hidden />
+                      {entry.branch}
+                    </span>
+                  ) : null}
                 </button>
                 <Button
                   variant="ghost"
                   size="icon-sm"
                   aria-label={t`Forget ${entry.name}`}
-                  onClick={() => onForget(entry.url)}
+                  onClick={() => void onForget(entry.name)}
                 >
                   <X />
                 </Button>
@@ -154,7 +308,7 @@ export function MarketplaceInspector({
         <section className="space-y-4" data-testid="marketplace-results">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
-              <h3 className="truncate text-heading font-medium">{data.name}</h3>
+              <h3 className="truncate text-heading font-medium">{name ?? data.name}</h3>
               <p className="truncate text-body-sm text-muted-foreground" title={data.url}>
                 {data.url}
               </p>
@@ -173,19 +327,35 @@ export function MarketplaceInspector({
             <Button
               variant="outline"
               size="sm"
-              disabled={isSaved}
-              onClick={() => onSave({ url: data.url, name: data.name })}
+              data-testid="marketplace-save"
+              disabled={isSaved || saving}
+              onClick={() => void save()}
             >
               {isSaved ? (
                 <>
                   <Check />
                   <Trans>Saved</Trans>
                 </>
+              ) : savedEntry ? (
+                <Trans>Use this branch</Trans>
               ) : (
                 <Trans>Save marketplace</Trans>
               )}
             </Button>
           </div>
+          {savedEntry?.origin === "server" && !isSaved ? (
+            <p className="text-body-sm text-muted-foreground">
+              <Trans>
+                This marketplace comes from the server. Saving keeps your branch choice in your own
+                config; it changes nothing for anyone else.
+              </Trans>
+            </p>
+          ) : null}
+          {saveError ? (
+            <p role="alert" className="text-body-sm text-destructive">
+              {saveError}
+            </p>
+          ) : null}
           {data.plugins.length > 4 ? (
             <Input
               value={filter}

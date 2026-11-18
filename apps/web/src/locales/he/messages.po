@@ -311,6 +311,10 @@ msgstr "{names} שומרים על המודל שלהם"
 msgid "{names} keeps its own model"
 msgstr "{names} שומר על המודל שלו"
 
+#: src/components/integrations/marketplace-inspector.tsx
+msgid "{option} (default)"
+msgstr "{option} (ברירת מחדל)"
+
 #. js-lingui-explicit-id
 #: src/lib/run-error.ts
 msgid "{provider} can't run this model."
@@ -1101,8 +1105,8 @@ msgid "Anthropic Messages"
 msgstr "Anthropic Messages"
 
 #: src/components/integrations/marketplace-inspector.tsx
-msgid "Any git server: Azure DevOps, GitLab, Gitea, GitHub and others. Add @branch to read a branch, or #folder to read one folder."
-msgstr "כל שרת git: ‏Azure DevOps, ‏GitLab, ‏Gitea, ‏GitHub ועוד. הוסיפו @branch כדי לקרוא ענף, או #folder כדי לקרוא תיקייה אחת."
+msgid "Any git server: Azure DevOps, GitLab, Gitea, GitHub and others. Pick the branch below once it loads, or add #folder to read one folder."
+msgstr "כל שרת git: ‏Azure DevOps, ‏GitLab, ‏Gitea, ‏GitHub ואחרים. בחרו את הענף למטה כשהוא נטען, או הוסיפו ‎#folder כדי לקרוא תיקייה אחת."
 
 #: src/pages/Paywall.tsx
 msgid "Any model, with your own key"
@@ -1159,6 +1163,10 @@ msgstr "מראה: {label}"
 #: src/components/AskCard.tsx
 msgid "Apply"
 msgstr "החלה"
+
+#: src/components/PersonalConfigSettings.tsx
+msgid "Apply again"
+msgstr "החל שוב"
 
 #: src/components/teach/SkillDraftCard.tsx
 msgid "Approval boundaries"
@@ -1528,6 +1536,10 @@ msgstr "בוטים עם מודל משלהם"
 #: src/pages/memory-providers/SerenitySettingsForm.tsx
 msgid "Brain label"
 msgstr "תווית Brain"
+
+#: src/components/integrations/marketplace-inspector.tsx
+msgid "Branch"
+msgstr "ענף"
 
 #: src/pages/shell/branch-box.tsx
 msgid "Branch name"
@@ -2633,6 +2645,10 @@ msgstr "לא ניתן לצאת מהמרחב"
 msgid "Could not list the files"
 msgstr "לא ניתן להציג את הקבצים"
 
+#: src/components/integrations/marketplace-inspector.tsx
+msgid "Could not list this repository's branches"
+msgstr "לא ניתן להציג את הענפים של המאגר הזה"
+
 #: src/components/ErrorBoundary.tsx
 #: src/components/PasskeySettings.tsx
 #: src/lib/user-devices.ts
@@ -2951,9 +2967,17 @@ msgstr "לא ניתן לשמור את מודל הדיבור"
 msgid "Could not save that voice"
 msgstr "לא ניתן לשמור את הקול"
 
+#: src/pages/PluginsOverlay.tsx
+msgid "Could not save the connection"
+msgstr "לא ניתן לשמור את החיבור"
+
 #: src/components/VaultSettings.tsx
 msgid "Could not save the credential"
 msgstr "לא ניתן לשמור את פרטי הגישה"
+
+#: src/components/integrations/marketplace-inspector.tsx
+msgid "Could not save the marketplace"
+msgstr "לא ניתן לשמור את השוק"
 
 #: src/pages/shell/repository-settings.tsx
 msgid "Could not save the repositories"
@@ -2962,6 +2986,10 @@ msgstr "לא ניתן לשמור את המאגרים"
 #: src/pages/shell/message-cards.tsx
 msgid "Could not save this choice"
 msgstr "לא ניתן לשמור את הבחירה הזו"
+
+#: src/components/PersonalConfigSettings.tsx
+msgid "Could not save your config"
+msgstr "לא ניתן לשמור את התצורה שלך"
 
 #: src/pages/plugins/domain-search.tsx
 msgid "Could not search catalog"
@@ -3451,6 +3479,10 @@ msgstr "השבתת כלי"
 msgid "Disabled"
 msgstr "מושבת"
 
+#: src/components/PersonalConfigSettings.tsx
+msgid "Discard changes"
+msgstr "בטל שינויים"
+
 #: src/components/composer/HoldToTalk.tsx
 msgid "Discard recording"
 msgstr "מחיקת ההקלטה"
@@ -3609,8 +3641,13 @@ msgstr "Echo לא מופעל"
 #: src/components/vault/VaultItemDetail.tsx
 #: src/pages/AccountSettingsOverlay.tsx
 #: src/pages/McpServersOverlay.tsx
+#: src/pages/plugins/manage-view.tsx
 msgid "Edit"
 msgstr "עריכה"
+
+#: src/pages/plugins/source-form.tsx
+msgid "Edit {sourceName}"
+msgstr "עריכת {sourceName}"
 
 #: src/components/AskCard.tsx
 msgid "Edit first"
@@ -4555,6 +4592,10 @@ msgstr "יציאה"
 msgid "Leave {0}?"
 msgstr "לצאת מ-{0}?"
 
+#: src/pages/plugins/source-form.tsx
+msgid "Leave empty to keep the current key."
+msgstr "השאירו ריק כדי לשמור את המפתח הנוכחי."
+
 #: src/components/SpaceMembersSettings.tsx
 msgid "Leave space"
 msgstr "יציאה מהמרחב"
@@ -4821,6 +4862,10 @@ msgstr "שרת MCP"
 #: src/pages/shell/agent-import-plan.tsx
 msgid "MCP servers"
 msgstr "שרתי MCP"
+
+#: src/components/PersonalConfigSettings.tsx
+msgid "MCP servers, skills, plugins, marketplaces and git keys for your account only, in the same format as the server's rakazo.jsonc. Keys you connected in Integrations (for example Azure DevOps) are used for their server automatically."
+msgstr "שרתי MCP, מיומנויות, תוספים, שווקים ומפתחות git לחשבון שלך בלבד, באותו פורמט כמו rakazo.jsonc של השרת. מפתחות שחיברת באינטגרציות (למשל Azure DevOps) משמשים אוטומטית עבור השרת שלהם."
 
 #: src/pages/model-settings/compatible-model-fields.tsx
 #: src/pages/onboarding/model-step.tsx
@@ -5124,6 +5169,11 @@ msgstr "מושתק"
 #: src/components/ComputerProviderSettings.tsx
 msgid "My computers"
 msgstr "המחשבים שלי"
+
+#: src/components/PersonalConfigSettings.tsx
+#: src/pages/settings-nav.ts
+msgid "My config"
+msgstr "התצורה שלי"
 
 #: src/components/CreateOrganizationDialog.tsx
 #: src/components/teach/SkillDraftCard.tsx
@@ -6815,6 +6865,7 @@ msgstr "שבת"
 
 #: src/components/ComputerProviderSettings.tsx
 #: src/components/PasskeySettings.tsx
+#: src/components/PersonalConfigSettings.tsx
 #: src/components/SecretAskCard.tsx
 #: src/components/SpendingLimitSettings.tsx
 #: src/components/teach/SkillDraftCard.tsx
@@ -6858,6 +6909,10 @@ msgstr "שמירה בכספת"
 msgid "Saved"
 msgstr "נשמר"
 
+#: src/components/PersonalConfigSettings.tsx
+msgid "Saved and applied. Your bots use it from their next message."
+msgstr "נשמר והוחל. הבוטים שלך ישתמשו בזה מההודעה הבאה שלהם."
+
 #: src/components/integrations/marketplace-inspector.tsx
 msgid "Saved marketplaces"
 msgstr "מרקטפלייסים שמורים"
@@ -6865,6 +6920,10 @@ msgstr "מרקטפלייסים שמורים"
 #: src/pages/ScratchpadSection.tsx
 msgid "Saved, but list refresh failed"
 msgstr "נשמר, אבל רענון הרשימה נכשל"
+
+#: src/components/PersonalConfigSettings.tsx
+msgid "Saved, but some of it could not be applied yet:"
+msgstr "נשמר, אבל חלק ממנו עדיין לא הוחל:"
 
 #: src/pages/model-settings/use-model-settings.ts
 msgid "Saved."
@@ -6878,6 +6937,7 @@ msgstr "שומר את סביבת העבודה"
 msgid "Saving..."
 msgstr "שומר..."
 
+#: src/components/PersonalConfigSettings.tsx
 #: src/components/SecretAskCard.tsx
 #: src/components/teach/SkillDraftCard.tsx
 #: src/components/vault/VaultItemEditor.tsx
@@ -7900,6 +7960,10 @@ msgstr "לא ניתן לבטל פעולה זו."
 msgid "this computer"
 msgstr "המחשב הזה"
 
+#: src/pages/plugins/source-form.tsx
+msgid "This connection uses the server's address; you can change your key."
+msgstr "החיבור הזה משתמש בכתובת של השרת; אפשר לשנות את המפתח שלך."
+
 #. js-lingui-explicit-id
 #: src/lib/run-error.ts
 msgid "This connection's request limit is too small. Choose another model."
@@ -7934,6 +7998,10 @@ msgstr "קישור ההזמנה הזה כבר לא בתוקף."
 #: src/pages/HostComputerPrompt.tsx
 msgid "this Mac"
 msgstr "ה-Mac הזה"
+
+#: src/components/integrations/marketplace-inspector.tsx
+msgid "This marketplace comes from the server. Saving keeps your branch choice in your own config; it changes nothing for anyone else."
+msgstr "השוק הזה מגיע מהשרת. שמירה שומרת את בחירת הענף שלך בתצורה שלך; היא לא משנה דבר עבור אחרים."
 
 #. js-lingui-explicit-id
 #: src/lib/run-error.ts
@@ -8407,6 +8475,10 @@ msgstr "שימוש בקרדיטים של Rakazo"
 msgid "Use the Jenkins job's path as in its URL after /job/, e.g. team/job/app."
 msgstr "השתמש בנתיב ה-job של Jenkins כפי שהוא בכתובת אחרי /job/, למשל team/job/app."
 
+#: src/components/integrations/marketplace-inspector.tsx
+msgid "Use this branch"
+msgstr "השתמש בענף הזה"
+
 #: src/pages/memory-providers/HonchoSettingsForm.tsx
 msgid "Use up to 512 letters, digits, _ or -."
 msgstr "עד 512 אותיות, ספרות, _ או -."
@@ -8469,6 +8541,10 @@ msgstr "כספת"
 #: src/pages/plugins/source-form.tsx
 msgid "Verify and add"
 msgstr "אימות והוספה"
+
+#: src/pages/plugins/source-form.tsx
+msgid "Verify and save"
+msgstr "אמת ושמור"
 
 #: src/pages/plugins/source-form.tsx
 msgid "Verifying…"
@@ -8842,6 +8918,10 @@ msgstr "OpenRouter"
 #: src/components/SharedSpaceRules.tsx
 msgid "Your other spaces stay private"
 msgstr "המרחבים האחרים שלך נשארים פרטיים"
+
+#: src/pages/settings-nav.ts
+msgid "Your own MCP servers, skills, plugins, marketplaces and git keys."
+msgstr "שרתי ה-MCP, המיומנויות, התוספים, השווקים ומפתחות ה-git שלך."
 
 #: src/components/ModelCredits.tsx
 msgid "Your plan becomes {annualPrice} / year when your trial ends."

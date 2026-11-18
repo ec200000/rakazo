@@ -43,6 +43,7 @@ function setup() {
     $queryRaw: vi.fn().mockResolvedValue([{ bypass: null }]),
     capabilityInstall: {
       findFirst: vi.fn().mockResolvedValue(null),
+      findMany: vi.fn().mockResolvedValue([]),
       create: vi.fn(async ({ data }) => ({ ...data, id: "install-test", createdAt: new Date(0) })),
       update: vi.fn(async ({ data }) => ({
         id: "install-test",
@@ -66,7 +67,11 @@ function setup() {
       findMany: vi.fn().mockResolvedValue([]),
     },
     mcpServerSpace: { createMany: vi.fn() },
-    secret: { create: vi.fn(), count: vi.fn().mockResolvedValue(1) },
+    secret: {
+      create: vi.fn(),
+      count: vi.fn().mockResolvedValue(1),
+      findFirst: vi.fn().mockResolvedValue(null),
+    },
     botSecret: { count: vi.fn().mockResolvedValue(0) },
     vaultCredential: { count: vi.fn().mockResolvedValue(0) },
     integrationProviderConfig: { count: vi.fn().mockResolvedValue(0) },
