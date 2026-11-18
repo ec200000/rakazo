@@ -1,9 +1,21 @@
 import { createHash } from "node:crypto";
 import { homedir } from "node:os";
 import path from "node:path";
-import type { AdapterContext, ComputerRef } from "@rakazo/adapter-kit";
+import type {
+  AdapterContext,
+  CommandRequest,
+  ComputerFileEntry,
+  ComputerRef,
+  PortableFile,
+  ProcessEvent,
+  WorkspaceDirectoryRequest,
+} from "@rakazo/adapter-kit";
 import { DesktopSandboxProvider } from "./desktop-sandbox.js";
-import type { HostComputerFrame, HostComputerRequest } from "./host-computer-protocol.js";
+import type {
+  HostComputerEnvironment,
+  HostComputerFrame,
+  HostComputerRequest,
+} from "./host-computer-protocol.js";
 import {
   HOST_COMPUTER_MAX_FILE_BYTES,
   hostComputerDeadlineMs,
@@ -30,31 +42,100 @@ export interface HostComputerCall {
   end(): void;
 }
 
-/**
- * Runs host computer requests from any transport: the local HTTP listener and the outbound
- * device socket share validation, limits, cancellation, and error sanitizing.
- */
-export function createHostComputerRunner(options: { root: string; screen?: HostScreen }) {
-  let enabled = false;
-  const active = new Map<
-    AbortController,
-    { botId: string; runId?: string; method: string } | undefined
-  >();
-  const provider = new DesktopSandboxProvider({
-    root: options.root,
-    hostRoots: [homedir()],
-    maxFileBytes: HOST_COMPUTER_MAX_FILE_BYTES,
-  });
+/** A failure whose message is safe to send and tells the bot what to fix on this device. */
+export class HostComputerError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "HostComputerError";
+  }
+}
 
-  // Reconstruct only our own workspace path. Never trust a caller's providerRef or filesystem root.
-  function ref(botId: string): ComputerRef {
-    const key = createHash("sha256").update(botId).digest("hex");
+/** Where one target's workspaces live and its commands run on this device. */
+export interface HostComputerProvider {
+  /** The reference for a workspace key. Never built from a caller's providerRef or path. */
+  ref(key: string): ComputerRef | Promise<ComputerRef>;
+  environment(): Promise<HostComputerEnvironment>;
+  provision(
+    request: { botId: string; homePath: string },
+    context: AdapterContext,
+  ): Promise<ComputerRef>;
+  isRunning(computer: ComputerRef, context: AdapterContext): Promise<boolean>;
+  prepare(computer: ComputerRef, context: AdapterContext): Promise<void>;
+  execute(
+    computer: ComputerRef,
+    command: CommandRequest,
+    context: AdapterContext,
+  ): AsyncIterable<ProcessEvent>;
+  workspaceDirectories(
+    computer: ComputerRef,
+    request: WorkspaceDirectoryRequest,
+    context: AdapterContext,
+  ): Promise<string[]>;
+  cancelRunWork(
+    computer: ComputerRef,
+    computerId: string,
+    runId: string,
+    context: AdapterContext,
+  ): Promise<void>;
+  listFiles(
+    computer: ComputerRef,
+    path: string,
+    context: AdapterContext,
+  ): Promise<ComputerFileEntry[]>;
+  readFile(
+    computer: ComputerRef,
+    path: string,
+    context: AdapterContext,
+    options: { maxBytes: number },
+  ): Promise<Uint8Array>;
+  writeFile(computer: ComputerRef, file: PortableFile, context: AdapterContext): Promise<void>;
+  exportWorkspace(computer: ComputerRef, context: AdapterContext): AsyncIterable<PortableFile>;
+  snapshot(
+    computer: ComputerRef,
+    context: AdapterContext,
+  ): Promise<{ id: string; createdAt: string }>;
+  stop(computer: ComputerRef, context: AdapterContext): Promise<void>;
+  destroy(computer: ComputerRef, context: AdapterContext): Promise<void>;
+  /** Stops every command, for revoked consent and shutdown. */
+  cancelAllCommands(): void;
+}
+
+/** Workspaces in the app's data folder; commands run natively as this OS user. */
+class NativeHostComputer extends DesktopSandboxProvider implements HostComputerProvider {
+  constructor(private readonly workspaces: string) {
+    super({ root: workspaces, hostRoots: [homedir()], maxFileBytes: HOST_COMPUTER_MAX_FILE_BYTES });
+  }
+  ref(key: string): ComputerRef {
     return {
       id: `desktop-${key}`,
       botId: key,
       kind: "desktop",
-      providerRef: path.join(options.root, "desktop-computers", key),
+      providerRef: path.join(this.workspaces, "desktop-computers", key),
     };
+  }
+}
+
+/**
+ * Runs host computer requests from any transport: the local HTTP listener and the outbound
+ * device socket share validation, limits, cancellation, and error sanitizing.
+ */
+export function createHostComputerRunner(options: {
+  root: string;
+  screen?: HostScreen;
+  /** Runs bots' own computers (requests with target "computer"); native by default. */
+  computer?: HostComputerProvider;
+}) {
+  let enabled = false;
+  const active = new Map<
+    AbortController,
+    { scope: string; runId?: string; method: string } | undefined
+  >();
+  const native = new NativeHostComputer(options.root);
+  const providers = { user: native, computer: options.computer ?? native };
+
+  // A bot's computer and the user's computer tools never share a workspace or a stop.
+  function scope(input: HostComputerRequest) {
+    return `${input.target ?? "user"}:${input.botId}`;
   }
 
   function screen() {
@@ -67,14 +148,22 @@ export function createHostComputerRunner(options: { root: string; screen?: HostS
     input: HostComputerRequest,
     context: AdapterContext,
   ): AsyncIterable<unknown> {
-    const computer = ref(input.botId);
-    const scope = { botId: input.botId, signal: context.signal };
+    const provider = input.target === "computer" ? providers.computer : providers.user;
+    // Reconstruct only our own workspace path. Never trust a caller's providerRef or filesystem root.
+    const computer = await provider.ref(
+      createHash("sha256")
+        .update(input.target === "computer" ? `computer:${input.botId}` : input.botId)
+        .digest("hex"),
+    );
+    const owner = { botId: input.botId, signal: context.signal };
+    if (input.target === "computer" && input.method.startsWith("screen"))
+      throw new HostScreenError("Screen control is not available on this computer.");
     switch (input.method) {
       case "screenObserve":
-        yield await screen().observe(scope, input.app, { query: input.query });
+        yield await screen().observe(owner, input.app, { query: input.query });
         break;
       case "screenAct":
-        yield await screen().act(scope, input.app, input.actions);
+        yield await screen().act(owner, input.app, input.actions);
         break;
       case "environment":
         yield await provider.environment();
@@ -104,7 +193,7 @@ export function createHostComputerRunner(options: { root: string; screen?: HostS
         for (const [controller, work] of active) {
           if (
             work?.method === "execute" &&
-            work.botId === input.botId &&
+            work.scope === scope(input) &&
             work.runId === input.targetRunId
           )
             controller.abort();
@@ -122,14 +211,15 @@ export function createHostComputerRunner(options: { root: string; screen?: HostS
         ).toString("base64");
         break;
       case "writeFile":
-        await provider.writeFile(computer, {
-          ...input.file,
-          content: Buffer.from(input.file.content, "base64"),
-        });
+        await provider.writeFile(
+          computer,
+          { ...input.file, content: Buffer.from(input.file.content, "base64") },
+          context,
+        );
         yield null;
         break;
       case "exportWorkspace":
-        for await (const file of provider.exportWorkspace(computer)) {
+        for await (const file of provider.exportWorkspace(computer, context)) {
           if (file.content.byteLength > HOST_COMPUTER_MAX_FILE_BYTES)
             throw new Error(`computer file exceeds ${HOST_COMPUTER_MAX_FILE_BYTES} bytes`);
           yield { ...file, content: Buffer.from(file.content).toString("base64") };
@@ -141,7 +231,7 @@ export function createHostComputerRunner(options: { root: string; screen?: HostS
       case "stop":
       case "destroy":
         for (const [controller, work] of active) {
-          if (work?.botId === input.botId && controller.signal !== context.signal)
+          if (work?.scope === scope(input) && controller.signal !== context.signal)
             controller.abort();
         }
         if (input.method === "destroy") await provider.destroy(computer, context);
@@ -153,7 +243,8 @@ export function createHostComputerRunner(options: { root: string; screen?: HostS
 
   function abortAll() {
     for (const controller of active.keys()) controller.abort();
-    provider.cancelAllCommands();
+    native.cancelAllCommands();
+    providers.computer.cancelAllCommands();
   }
 
   return {
@@ -188,7 +279,7 @@ export function createHostComputerRunner(options: { root: string; screen?: HostS
             parsed.data.method === "destroy";
           if (!lifecycle && active.size > 16) return "busy";
           active.set(controller, {
-            botId: parsed.data.botId,
+            scope: scope(parsed.data),
             runId: parsed.data.runId,
             method: parsed.data.method,
           });
@@ -232,7 +323,7 @@ export function createHostComputerRunner(options: { root: string; screen?: HostS
 
 /** Only messages that reveal nothing beyond the caller's own request leave this computer. */
 function hostComputerErrorMessage(error: unknown) {
-  if (error instanceof HostScreenError) return error.message;
+  if (error instanceof HostScreenError || error instanceof HostComputerError) return error.message;
   if (
     error instanceof Error &&
     (error.message === "Path escapes the computer workspace" ||

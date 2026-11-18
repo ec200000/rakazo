@@ -20,7 +20,7 @@ import {
 import { win32NtRelativeAvailable } from "./desktop-sandbox-win32-path.js";
 import { LocalAgentHomeStore } from "./home.js";
 import { hostComputerDeadlineMs } from "./host-computer-protocol.js";
-import { HostComputerSandbox } from "./host-computer-sandbox.js";
+import { HostComputerSandbox, hostComputerHttpTransport } from "./host-computer-sandbox.js";
 import { startHostComputerServer } from "./host-computer-server.js";
 import { nativeShellCommandArgv } from "./native-shell.js";
 
@@ -48,7 +48,7 @@ describe("native host computer transport", () => {
     root = await realpath(await mkdtemp(path.join(tmpdir(), "rakazo-host-test-")));
     server = await startHostComputerServer({ root, token, hostname: "127.0.0.1" });
     url = `http://127.0.0.1:${server.port}`;
-    client = new HostComputerSandbox(url, token);
+    client = new HostComputerSandbox(hostComputerHttpTransport(url, token));
     server.setEnabled(true);
     computer = await client.provision({ botId: "test-bot", homePath: "/unused" }, context);
   });

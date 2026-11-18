@@ -71,7 +71,17 @@ export class ExecComputer {
     private readonly exec: RawExec,
     /** Names the provider in error messages. */
     private readonly label: string,
+    private readonly options: {
+      /** The computer's workspace folder; the published image's home by default. */
+      workspace?: (computer: ComputerRef) => string;
+      /** Set for every command; the image's cache folders by default. */
+      environment?: Record<string, string>;
+    } = {},
   ) {}
+
+  private workspace(computer: ComputerRef) {
+    return this.options.workspace?.(computer) ?? WORKSPACE;
+  }
 
   async prepare(computer: ComputerRef, context: AdapterContext): Promise<void> {
     const command = [
@@ -95,7 +105,12 @@ export class ExecComputer {
       return;
     }
     const timeoutMs = boundedSandboxCommandTimeoutMs(request.timeoutMs);
-    const command = commandRequestArgv(request, timeoutMs);
+    const command = commandRequestArgv(
+      this.workspace(computer),
+      { ...(this.options.environment ?? COMPUTER_CACHE_ENV), ...request.env },
+      request,
+      timeoutMs,
+    );
     const decoders = {
       stdout: new TextDecoder(),
       stderr: new TextDecoder(),
@@ -127,7 +142,7 @@ export class ExecComputer {
     context: AdapterContext,
   ): Promise<ComputerFileEntry[]> {
     const relative = normalizeWorkspacePath(directory);
-    const target = workspacePath(WORKSPACE, relative);
+    const target = workspacePath(this.workspace(computer), relative);
     const result = await this.run(
       computer,
       ["find", target, "-mindepth", "1", "-maxdepth", "1", "-printf", "%P\\0%y\\0%s\\0%m\\0"],
@@ -158,7 +173,7 @@ export class ExecComputer {
     context: AdapterContext,
     options?: { maxBytes?: number },
   ): Promise<Uint8Array> {
-    const target = workspacePath(WORKSPACE, filePath);
+    const target = workspacePath(this.workspace(computer), filePath);
     const maxBytes = options?.maxBytes ?? MAX_FILE_BYTES;
     if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) throw new Error("invalid file size limit");
     const size = await this.run(computer, ["stat", "-c", "%s", "--", target], context);
@@ -181,7 +196,7 @@ export class ExecComputer {
     file: PortableFile,
     context: AdapterContext,
   ): Promise<void> {
-    const target = workspacePath(WORKSPACE, file.path);
+    const target = workspacePath(this.workspace(computer), file.path);
     const command = [
       "bash",
       "-c",
@@ -221,13 +236,10 @@ export class ExecComputer {
   ): AsyncIterable<PortableFile> {
     // One exec streams the whole home as a tar archive. Per-file execs cost a
     // round trip each, which took minutes for a restored home.
+    const root = this.workspace(computer);
     const listing = await this.run(
       computer,
-      [
-        "bash",
-        "-c",
-        `cd ${shellQuote(WORKSPACE)} && ${workspaceSaveFindCommand()} -printf '%P\\0'`,
-      ],
+      ["bash", "-c", `cd ${shellQuote(root)} && ${workspaceSaveFindCommand()} -printf '%P\\0'`],
       context,
     );
     if (listing.code !== 0) {
@@ -264,7 +276,7 @@ export class ExecComputer {
             "--hard-dereference",
             "-c",
             "-C",
-            WORKSPACE,
+            root,
             "--null",
             "--no-recursion",
             "-T",
@@ -309,18 +321,19 @@ export class ExecComputer {
   ): Promise<void> {
     // One exec extracts a tar stream; see exportWorkspace.
     const signal = context.signal;
+    const root = this.workspace(computer);
     async function* archive(): AsyncIterable<Buffer> {
       for await (const file of files) {
         if (shouldSkipPortableWorkspaceFile(file.path)) continue;
         signal.throwIfAborted();
-        workspacePath(WORKSPACE, file.path);
+        workspacePath(root, file.path);
         yield* encodeTarEntry(normalizeWorkspacePath(file.path), file.content, file.executable);
       }
       yield TAR_END;
     }
     const result = await this.collect(
       computer,
-      ["tar", "-x", "-C", WORKSPACE, "--no-same-owner", "-f", "-"],
+      ["tar", "-x", "-C", root, "--no-same-owner", "-f", "-"],
       context,
       1024 * 1024,
       Readable.from(archive()),
@@ -384,15 +397,17 @@ export class ExecComputer {
   }
 }
 
-function commandRequestArgv(request: CommandRequest, timeoutMs: number): string[] {
-  const cwd = workspaceCwd(WORKSPACE, request.cwd);
-  const environment = Object.entries({ ...COMPUTER_CACHE_ENV, ...request.env }).map(
-    ([name, value]) => {
-      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name))
-        throw new Error(`invalid environment name ${name}`);
-      return `${name}=${value}`;
-    },
-  );
+function commandRequestArgv(
+  root: string,
+  env: Record<string, string>,
+  request: CommandRequest,
+  timeoutMs: number,
+): string[] {
+  const cwd = workspaceCwd(root, request.cwd);
+  const environment = Object.entries(env).map(([name, value]) => {
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) throw new Error(`invalid environment name ${name}`);
+    return `${name}=${value}`;
+  });
   return [
     "bash",
     "-c",

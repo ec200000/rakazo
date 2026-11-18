@@ -28,7 +28,16 @@ const directories = z.discriminatedUnion("action", [
     names: z.array(z.string().max(256)).max(256),
   }),
 ]);
-const base = { botId: z.string().min(1).max(256), runId: z.string().min(1).max(256).optional() };
+const base = {
+  botId: z.string().min(1).max(256),
+  runId: z.string().min(1).max(256).optional(),
+  /**
+   * "computer": the bot's own computer, which its owner chose to run on this device, in a
+   * workspace of its own (inside the Linux environment on Windows). Absent: this device as the
+   * user's computer, used by the user's computer tools.
+   */
+  target: z.literal("computer").optional(),
+};
 export const hostComputerRequest = z.discriminatedUnion("method", [
   z.object({
     ...base,

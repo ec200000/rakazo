@@ -3,11 +3,12 @@ import { secureHttpOrigin } from "@rakazo/contracts/network-host";
 import WebSocket from "ws";
 import type { HostComputerFrame } from "./host-computer-protocol.js";
 import { HOST_COMPUTER_MAX_BYTES } from "./host-computer-protocol.js";
-import type { HostComputerCall } from "./host-computer-runner.js";
+import type { HostComputerCall, HostComputerProvider } from "./host-computer-runner.js";
 import { createHostComputerRunner } from "./host-computer-runner.js";
 import type { HostScreen } from "./host-screen.js";
 import type { UserDeviceClientMessage, UserDeviceRevokeReason } from "./user-device-protocol.js";
 import {
+  USER_DEVICE_NOT_ALLOWED_MESSAGE,
   USER_DEVICE_REVOKED_HEADER,
   userDeviceRevokeReason,
   userDeviceServerMessage,
@@ -17,7 +18,6 @@ import {
 export const USER_DEVICE_MAX_MESSAGE_BYTES = HOST_COMPUTER_MAX_BYTES + 4096;
 const PING_INTERVAL_MS = 30_000;
 const BUSY_MESSAGE = "Local computer is busy. Try again shortly.";
-const NOT_ALLOWED_MESSAGE = "Not allowed on this computer";
 
 export interface UserDeviceClientOptions {
   serverUrl: string;
@@ -25,6 +25,8 @@ export interface UserDeviceClientOptions {
   root: string;
   /** Drives this computer's apps. Owned by the caller, which closes it. */
   screen?: HostScreen;
+  /** Runs the computers of bots whose owner chose this device for them; native by default. */
+  computer?: HostComputerProvider;
   /** The server revoked the device or rejected its token. The client has already stopped. */
   onRevoked: (reason?: UserDeviceRevokeReason) => void;
   /** Whether this computer lets the server's bots run anything. Asked before every request. */
@@ -41,7 +43,11 @@ export function startUserDeviceClient(options: UserDeviceClientOptions) {
   if (secureHttpOrigin(options.serverUrl) === null)
     throw new Error("Local computer access requires HTTPS or loopback");
   const retry = options.retryMs ?? { min: 1_000, max: 60_000 };
-  const runner = createHostComputerRunner({ root: options.root, screen: options.screen });
+  const runner = createHostComputerRunner({
+    root: options.root,
+    screen: options.screen,
+    computer: options.computer,
+  });
   runner.setEnabled(true);
   const url = new URL(USER_DEVICE_CONNECT_PATH, options.serverUrl);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
@@ -101,7 +107,7 @@ export function startUserDeviceClient(options: UserDeviceClientOptions) {
     let ping: NodeJS.Timeout | undefined;
     refuseWaiting = () => {
       for (const id of authorizing)
-        void send(id, { error: NOT_ALLOWED_MESSAGE }).catch(() => undefined);
+        void send(id, { error: USER_DEVICE_NOT_ALLOWED_MESSAGE }).catch(() => undefined);
       authorizing.clear();
     };
 
@@ -195,7 +201,7 @@ export function startUserDeviceClient(options: UserDeviceClientOptions) {
       const allowed = await options.authorize().catch(() => false);
       if (!authorizing.delete(id) || socket !== ws) return;
       if (!allowed) {
-        await send(id, { error: NOT_ALLOWED_MESSAGE }).catch(() => undefined);
+        await send(id, { error: USER_DEVICE_NOT_ALLOWED_MESSAGE }).catch(() => undefined);
         return;
       }
       const call = runner.begin();

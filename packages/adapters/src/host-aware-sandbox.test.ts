@@ -9,7 +9,7 @@ import { DesktopSandboxProvider } from "./desktop-sandbox.js";
 import { DockerSandboxProvider } from "./docker-sandbox.js";
 import { FakeSandboxProvider } from "./fake-sandbox.js";
 import { createRunSandbox, HostAwareSandbox, sandboxKindForBot } from "./host-aware-sandbox.js";
-import { HostComputerSandbox } from "./host-computer-sandbox.js";
+import { HostComputerSandbox, hostComputerHttpTransport } from "./host-computer-sandbox.js";
 
 const ctx = {
   operationId: "1",
@@ -214,11 +214,13 @@ describe("host-aware sandbox", () => {
       // The desktop app's backend reaches this computer only through the authenticated bridge.
       const bridged = new HostAwareSandbox(
         new FakeSandboxProvider(),
-        new HostComputerSandbox("", ""),
+        new HostComputerSandbox(hostComputerHttpTransport("", "")),
         async () => true,
       );
       expect(bridged.describe().id).toBe("fake");
-      expect(new HostComputerSandbox("", "").describe().id).toBe("desktop");
+      expect(new HostComputerSandbox(hostComputerHttpTransport("", "")).describe().id).toBe(
+        "desktop",
+      );
     } finally {
       vi.unstubAllEnvs();
     }

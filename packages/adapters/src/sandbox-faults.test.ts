@@ -9,7 +9,7 @@ import {
 } from "./boat-sandbox.test-support.js";
 import { DesktopSandboxProvider } from "./desktop-sandbox.js";
 import { FakeSandboxProvider } from "./fake-sandbox.js";
-import { HostComputerSandbox } from "./host-computer-sandbox.js";
+import { HostComputerSandbox, hostComputerHttpTransport } from "./host-computer-sandbox.js";
 import { startHostComputerServer } from "./host-computer-server.js";
 import { provisionPrepared } from "./sandbox-test-support.js";
 
@@ -51,7 +51,9 @@ describe.each([
       });
       hostServers.push(server);
       server.setEnabled(true);
-      return new HostComputerSandbox(`http://127.0.0.1:${server.port}`, token);
+      return new HostComputerSandbox(
+        hostComputerHttpTransport(`http://127.0.0.1:${server.port}`, token),
+      );
     },
   ],
   ["fake", () => Promise.resolve(new FakeSandboxProvider())],

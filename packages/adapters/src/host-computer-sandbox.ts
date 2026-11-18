@@ -22,18 +22,19 @@ import {
 } from "./host-computer-protocol.js";
 import { shouldSkipPortableWorkspaceFile } from "./workspace-save-policy.js";
 
-/** Authenticated native host transport. Commands are never retried after a lost response. */
-export class HostComputerSandbox implements SandboxProvider {
-  constructor(
-    private readonly url: string,
-    private readonly token: string,
-  ) {}
-  describe() {
-    return describeDesktopSandbox();
-  }
+/**
+ * Carries one host computer request and yields its values. It throws on an error frame or a lost
+ * connection, and never retries: a command whose response was lost may already have run.
+ */
+export type HostComputerTransport = (
+  input: HostComputerRequest,
+  context: AdapterContext,
+) => AsyncIterable<unknown>;
 
-  private async *request<T>(input: HostComputerRequest, context: AdapterContext): AsyncIterable<T> {
-    if (!this.url || !this.token)
+/** The desktop app's local listener, reached over HTTP with its bearer credential. */
+export function hostComputerHttpTransport(url: string, token: string): HostComputerTransport {
+  return async function* request(input, context) {
+    if (!url || !token)
       throw new Error("Local computer access requires the desktop app. Enable it in the app menu.");
     const body = JSON.stringify({ ...input, runId: context.runId });
     if (Buffer.byteLength(body) > HOST_COMPUTER_MAX_BYTES)
@@ -42,9 +43,9 @@ export class HostComputerSandbox implements SandboxProvider {
       context.signal,
       AbortSignal.timeout(hostComputerDeadlineMs(input)),
     ]);
-    const response = await fetch(new URL("/computer", this.url), {
+    const response = await fetch(new URL("/computer", url), {
       method: "POST",
-      headers: { authorization: `Bearer ${this.token}`, "content-type": "application/json" },
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
       body,
       signal,
       redirect: "error",
@@ -75,7 +76,7 @@ export class HostComputerSandbox implements SandboxProvider {
           signal.throwIfAborted();
           if (newline > HOST_COMPUTER_MAX_BYTES)
             throw new Error("Local computer response is too large");
-          const frame = JSON.parse(pending.slice(0, newline)) as HostComputerFrame<T>;
+          const frame = JSON.parse(pending.slice(0, newline)) as HostComputerFrame<unknown>;
           pending = pending.slice(newline + 1);
           if ("error" in frame) throw new Error(frame.error);
           if ("heartbeat" in frame) {
@@ -98,6 +99,18 @@ export class HostComputerSandbox implements SandboxProvider {
       if (!signal.aborted) await cancellation;
       reader.releaseLock();
     }
+  };
+}
+
+/** A native host computer behind a transport. Commands are never retried after a lost response. */
+export class HostComputerSandbox implements SandboxProvider {
+  constructor(private readonly transport: HostComputerTransport) {}
+  describe() {
+    return describeDesktopSandbox();
+  }
+
+  private request<T>(input: HostComputerRequest, context: AdapterContext): AsyncIterable<T> {
+    return this.transport(input, context) as AsyncIterable<T>;
   }
   private async one<T>(input: HostComputerRequest, context: AdapterContext): Promise<T> {
     let result: T | undefined;
