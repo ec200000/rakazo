@@ -2259,6 +2259,11 @@ msgstr "Conectado"
 msgid "Connected {0}."
 msgstr "Conectado {0}."
 
+#. placeholder {0}: connected.name
+#: src/pages/shell/bot-settings-sections.tsx
+msgid "Connected to {0}"
+msgstr ""
+
 #: src/components/integrations/plugin-marketplace.tsx
 #: src/pages/McpServersOverlay.tsx
 #: src/pages/memory-providers/HonchoSettingsForm.tsx
@@ -3293,6 +3298,7 @@ msgstr "dias"
 msgid "Decline"
 msgstr "Recusar"
 
+#: src/components/ComputerDeviceSettings.tsx
 #: src/components/ComputerProviderSettings.tsx
 #: src/pages/model-settings/compatible-model-fields.tsx
 #: src/pages/model-settings/role-model-picker.tsx
@@ -4630,6 +4636,10 @@ msgstr "Vincular mensagens diretas"
 msgid "Link SSO"
 msgstr "Vincular SSO"
 
+#: src/components/ComputerDeviceSettings.tsx
+msgid "Linux for bots"
+msgstr ""
+
 #: src/pages/model-settings/compatible-connection-test.tsx
 msgid "List models"
 msgstr ""
@@ -5175,6 +5185,10 @@ msgstr "Meus computadores"
 msgid "My config"
 msgstr ""
 
+#: src/pages/shell/bot-settings-sections.tsx
+msgid "My PC"
+msgstr ""
+
 #: src/components/CreateOrganizationDialog.tsx
 #: src/components/teach/SkillDraftCard.tsx
 #: src/components/vault/VaultItemEditor.tsx
@@ -5657,6 +5671,11 @@ msgstr "Falha na conexão OAuth"
 msgid "Offline"
 msgstr "Offline"
 
+#. placeholder {0}: paired.name
+#: src/pages/shell/bot-settings-sections.tsx
+msgid "Offline. Open the Rakazo app on {0} to use this computer."
+msgstr ""
+
 #: src/pages/routine-editor/add-trigger-menu.tsx
 #: src/pages/RoutineSchedule.tsx
 msgid "On a schedule"
@@ -5777,6 +5796,10 @@ msgstr "Abrir a navegação"
 #: src/pages/SharedPage.tsx
 msgid "Open Rakazo"
 msgstr "Abrir o Rakazo"
+
+#: src/pages/shell/bot-settings-sections.tsx
+msgid "Open the Rakazo app on your PC and turn on “Let bots use this computer”."
+msgstr ""
 
 #: src/pages/ScratchpadSection.tsx
 msgid "Open work"

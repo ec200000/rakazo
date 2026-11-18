@@ -2259,6 +2259,11 @@ msgstr "מחובר"
 msgid "Connected {0}."
 msgstr "{0} מחובר."
 
+#. placeholder {0}: connected.name
+#: src/pages/shell/bot-settings-sections.tsx
+msgid "Connected to {0}"
+msgstr "מחובר אל {0}"
+
 #: src/components/integrations/plugin-marketplace.tsx
 #: src/pages/McpServersOverlay.tsx
 #: src/pages/memory-providers/HonchoSettingsForm.tsx
@@ -3293,6 +3298,7 @@ msgstr "ימים"
 msgid "Decline"
 msgstr "דחייה"
 
+#: src/components/ComputerDeviceSettings.tsx
 #: src/components/ComputerProviderSettings.tsx
 #: src/pages/model-settings/compatible-model-fields.tsx
 #: src/pages/model-settings/role-model-picker.tsx
@@ -4630,6 +4636,10 @@ msgstr "קישור הודעות פרטיות"
 msgid "Link SSO"
 msgstr "קישור SSO"
 
+#: src/components/ComputerDeviceSettings.tsx
+msgid "Linux for bots"
+msgstr "לינוקס לבוטים"
+
 #: src/pages/model-settings/compatible-connection-test.tsx
 msgid "List models"
 msgstr "רשימת מודלים"
@@ -5175,6 +5185,10 @@ msgstr "המחשבים שלי"
 msgid "My config"
 msgstr "התצורה שלי"
 
+#: src/pages/shell/bot-settings-sections.tsx
+msgid "My PC"
+msgstr "המחשב שלי"
+
 #: src/components/CreateOrganizationDialog.tsx
 #: src/components/teach/SkillDraftCard.tsx
 #: src/components/vault/VaultItemEditor.tsx
@@ -5657,6 +5671,11 @@ msgstr "חיבור OAuth נכשל"
 msgid "Offline"
 msgstr "לא מחובר"
 
+#. placeholder {0}: paired.name
+#: src/pages/shell/bot-settings-sections.tsx
+msgid "Offline. Open the Rakazo app on {0} to use this computer."
+msgstr "לא מחובר. פתחו את אפליקציית Rakazo ב-{0} כדי להשתמש במחשב הזה."
+
 #: src/pages/routine-editor/add-trigger-menu.tsx
 #: src/pages/RoutineSchedule.tsx
 msgid "On a schedule"
@@ -5777,6 +5796,10 @@ msgstr "פתיחת הניווט"
 #: src/pages/SharedPage.tsx
 msgid "Open Rakazo"
 msgstr "פתיחת Rakazo"
+
+#: src/pages/shell/bot-settings-sections.tsx
+msgid "Open the Rakazo app on your PC and turn on “Let bots use this computer”."
+msgstr "פתחו את אפליקציית Rakazo במחשב שלכם והפעילו את „לאפשר לבוטים להשתמש במחשב הזה”."
 
 #: src/pages/ScratchpadSection.tsx
 msgid "Open work"

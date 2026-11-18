@@ -2259,6 +2259,11 @@ msgstr "已连接"
 msgid "Connected {0}."
 msgstr "已连接 {0}。"
 
+#. placeholder {0}: connected.name
+#: src/pages/shell/bot-settings-sections.tsx
+msgid "Connected to {0}"
+msgstr "已连接到 {0}"
+
 #: src/components/integrations/plugin-marketplace.tsx
 #: src/pages/McpServersOverlay.tsx
 #: src/pages/memory-providers/HonchoSettingsForm.tsx
@@ -3293,6 +3298,7 @@ msgstr "天"
 msgid "Decline"
 msgstr "拒绝"
 
+#: src/components/ComputerDeviceSettings.tsx
 #: src/components/ComputerProviderSettings.tsx
 #: src/pages/model-settings/compatible-model-fields.tsx
 #: src/pages/model-settings/role-model-picker.tsx
@@ -4630,6 +4636,10 @@ msgstr "关联私信"
 msgid "Link SSO"
 msgstr "关联 SSO"
 
+#: src/components/ComputerDeviceSettings.tsx
+msgid "Linux for bots"
+msgstr "供机器人使用的 Linux"
+
 #: src/pages/model-settings/compatible-connection-test.tsx
 msgid "List models"
 msgstr "列出模型"
@@ -5175,6 +5185,10 @@ msgstr "我的电脑"
 msgid "My config"
 msgstr "我的配置"
 
+#: src/pages/shell/bot-settings-sections.tsx
+msgid "My PC"
+msgstr "我的电脑"
+
 #: src/components/CreateOrganizationDialog.tsx
 #: src/components/teach/SkillDraftCard.tsx
 #: src/components/vault/VaultItemEditor.tsx
@@ -5657,6 +5671,11 @@ msgstr "OAuth 连接失败"
 msgid "Offline"
 msgstr "离线"
 
+#. placeholder {0}: paired.name
+#: src/pages/shell/bot-settings-sections.tsx
+msgid "Offline. Open the Rakazo app on {0} to use this computer."
+msgstr "离线。在 {0} 上打开 Rakazo 应用即可使用此电脑。"
+
 #: src/pages/routine-editor/add-trigger-menu.tsx
 #: src/pages/RoutineSchedule.tsx
 msgid "On a schedule"
@@ -5777,6 +5796,10 @@ msgstr "打开导航"
 #: src/pages/SharedPage.tsx
 msgid "Open Rakazo"
 msgstr "打开 Rakazo"
+
+#: src/pages/shell/bot-settings-sections.tsx
+msgid "Open the Rakazo app on your PC and turn on “Let bots use this computer”."
+msgstr "在你的电脑上打开 Rakazo 应用，并开启“允许机器人使用这台电脑”。"
 
 #: src/pages/ScratchpadSection.tsx
 msgid "Open work"
