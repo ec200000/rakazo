@@ -415,7 +415,12 @@ export function AgentImportPlanReview({
           />
         </label>
       ) : null}
-      <ComputerModePicker value={computerMode} onChange={onComputerModeChange} />
+      <ComputerModePicker
+        value={computerMode}
+        onChange={(mode) => {
+          if (mode !== "device") onComputerModeChange(mode);
+        }}
+      />
       <div className="mt-5">
         <Button disabled={!ready || busy} onClick={onCreate}>
           {busy ? <Trans>Creating…</Trans> : <Trans>Create</Trans>}

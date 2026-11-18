@@ -21,6 +21,7 @@ import type { SettingsSection } from "../shell-overlay";
 import { AgentImportForm } from "./agent-import";
 import type { BotPanelTab } from "./bot-panel";
 import { BotSettings } from "./bot-panel";
+import { computerChoice } from "./bot-settings-sections";
 import { CodePanel } from "./code-panel";
 import { firstThreadRoute } from "./use-shell-navigation";
 
@@ -203,10 +204,11 @@ export function ShellSidePanel({
               memoryProviderConfigured={memoryProviderConfigured}
               onSkillsChange={setAgentSkills}
               onSave={async ({ computerMode, ...patch }) => {
-                if (computerMode !== undefined && computerMode !== active.computerMode) {
+                if (computerMode !== undefined && computerMode !== computerChoice(active)) {
                   await rpc.bots.setComputer({
                     botId: active.id,
-                    mode: computerMode,
+                    mode: computerMode === "device" ? "dedicated" : computerMode,
+                    ...(computerMode === "team" ? {} : { onUserDevice: computerMode === "device" }),
                   });
                 }
                 const updated = await rpc.bots.update({ botId: active.id, ...patch });

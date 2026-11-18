@@ -30,6 +30,7 @@ contextBridge.exposeInMainWorld("rakazoDesktop", {
   device: {
     state: () => ipcRenderer.invoke("desktop.device.state"),
     setAllowed: (allowed) => ipcRenderer.invoke("desktop.device.setAllowed", allowed),
+    setLinuxDistro: (distro) => ipcRenderer.invoke("desktop.device.setLinuxDistro", distro),
   },
   locale: {
     set: (locale) => ipcRenderer.invoke("desktop.locale.set", locale),

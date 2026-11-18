@@ -41,6 +41,11 @@ export interface RakazoDesktopDevice {
   deviceId: string | null;
   name: string;
   allowed: boolean;
+  /**
+   * Where bots' computers kept on this PC run, on PCs that run them in a Linux environment: the
+   * installed distributions, and the chosen one (null for the system default).
+   */
+  linux?: { distros: string[]; distro: string | null };
 }
 
 /**
@@ -94,6 +99,8 @@ export interface RakazoDesktop {
     state: () => Promise<RakazoDesktopDevice | null>;
     /** Turning it on asks with a native prompt the page cannot answer. */
     setAllowed: (allowed: boolean) => Promise<RakazoDesktopDevice | null>;
+    /** Picks the Linux distribution bots' computers run in; null for the default. Absent on older releases. */
+    setLinuxDistro?: (distro: string | null) => Promise<RakazoDesktopDevice | null>;
   };
   /** Absent on older desktop releases, whose menus carry no app commands. */
   menu?: {

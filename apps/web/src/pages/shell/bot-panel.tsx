@@ -4,10 +4,10 @@ import type {
   Bot,
   BotAvatarSet,
   BotRepositoryInput,
-  ComputerMode,
   ModelCatalogEntry,
   ReplyMode,
   ThinkingLevel,
+  UserDeviceSummary,
 } from "@rakazo/contracts";
 import { BOT_NAME_MAX_LENGTH, isBuiltinToolName, resolveBotAvatarSet } from "@rakazo/contracts";
 import {
@@ -30,10 +30,13 @@ import { PagesList } from "../../components/pages/PagesList";
 import { botProfilePatch } from "../../lib/bot-profile-patch";
 import { lazyComponent } from "../../lib/preload-recovery";
 import { useSpaceQueries } from "../../lib/query";
+import { loadUserDevices } from "../../lib/user-devices";
 import { errorText } from "../../lib/user-error";
 import { AvatarStudioPopover } from "./avatar-studio-popover";
+import type { ComputerChoice } from "./bot-settings-sections";
 import {
   ComputerGroup,
+  computerChoice,
   DescriptionGroup,
   ExportAndClear,
   ModelSection,
@@ -58,7 +61,7 @@ function advancedValues(bot: Bot) {
   return [
     bot.modelProvider && bot.modelId ? modelOptionKey(bot.modelProvider, bot.modelId) : "",
     bot.thinkingLevel ?? "",
-    bot.computerMode,
+    computerChoice(bot),
     bot.memoryScope,
     bot.autoSpeak,
     bot.voiceId ?? "",
@@ -98,7 +101,7 @@ export function BotSettings({
     color?: string;
     avatarSet?: BotAvatarSet;
     notifyOnFinish?: boolean;
-    computerMode?: ComputerMode;
+    computerMode?: ComputerChoice;
     memoryScope?: "isolated" | "shared" | null;
     autoSpeak?: boolean;
     fleetManagement?: boolean;
@@ -142,7 +145,20 @@ export function BotSettings({
     notifyOnFinish: bot.notifyOnFinish ?? true,
   });
   const automaticRevision = useRef({ color: 0, avatarSet: 0, notifyOnFinish: 0 });
-  const [computerMode, setComputerMode] = useState(bot.computerMode);
+  const [computerMode, setComputerMode] = useState<ComputerChoice>(computerChoice(bot));
+  // Undefined while loading; null where the server reaches no PCs.
+  const [devices, setDevices] = useState<UserDeviceSummary[] | null | undefined>(undefined);
+  const showsDevices = computerMode === "device";
+  useEffect(() => {
+    let current = true;
+    loadUserDevices().then(
+      (loaded) => current && setDevices(loaded),
+      () => current && setDevices((shown) => shown ?? null),
+    );
+    return () => {
+      current = false;
+    };
+  }, [showsDevices]);
   const [memoryScope, setMemoryScope] = useState(bot.memoryScope);
   const [autoSpeak, setAutoSpeak] = useState(bot.autoSpeak);
   const [crossSpaceCommunication, setCrossSpaceCommunication] = useState(
@@ -594,6 +610,9 @@ export function BotSettings({
             <ComputerGroup
               computerMode={computerMode}
               onComputerModeChange={setComputerMode}
+              // Commands would run on the owner's own PC, so only the owner is offered it.
+              allowDevice={Boolean(devices && me && bot.ownerId === me.userId)}
+              devices={devices}
               memoryProviderConfigured={memoryProviderConfigured}
               memoryScope={memoryScope}
               onMemoryScopeChange={setMemoryScope}

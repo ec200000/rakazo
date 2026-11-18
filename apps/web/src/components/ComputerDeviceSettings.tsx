@@ -1,6 +1,6 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import type { RakazoDesktop, UserDeviceSummary } from "@rakazo/contracts";
-import { Button, Label, Switch } from "@rakazo/ui-web";
+import type { RakazoDesktop, RakazoDesktopDevice, UserDeviceSummary } from "@rakazo/contracts";
+import { Button, Label, NativeSelect, NativeSelectOption, Switch } from "@rakazo/ui-web";
 import { Trash2 } from "lucide-react";
 import { useCallback, useEffect, useId, useState } from "react";
 import { desktopBridge } from "../lib/desktop";
@@ -8,7 +8,13 @@ import { rpc } from "../lib/rpc";
 import { listUserDevices, removeUserDevice } from "../lib/user-devices";
 import { SettingsGroup, SettingsRow } from "./SettingsRows";
 
-type ThisComputer = { allowed: boolean; setAllowed: (allowed: boolean) => Promise<unknown> };
+type ThisComputer = {
+  allowed: boolean;
+  setAllowed: (allowed: boolean) => Promise<unknown>;
+  /** Where bots' computers kept on this PC run, where that is a Linux distribution. */
+  linux?: RakazoDesktopDevice["linux"];
+  setLinuxDistro?: (distro: string | null) => Promise<unknown>;
+};
 
 /** A remote server pairs this computer; the app-managed local stack runs bots on it directly. */
 async function thisComputerAccess(
@@ -16,7 +22,13 @@ async function thisComputerAccess(
 ): Promise<ThisComputer | null> {
   const device = desktop?.device;
   const paired = await device?.state().catch(() => null);
-  if (device && paired) return { allowed: paired.allowed, setAllowed: device.setAllowed };
+  if (device && paired)
+    return {
+      allowed: paired.allowed,
+      setAllowed: device.setAllowed,
+      linux: paired.linux,
+      setLinuxDistro: device.setLinuxDistro,
+    };
   const computer = desktop?.computer;
   if (!computer?.managesHostChoice) return null;
   const me = await rpc.me();
@@ -35,6 +47,7 @@ export function ComputerDeviceSettings() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const switchId = useId();
+  const distroId = useId();
 
   const load = useCallback(async () => {
     const [listed, local] = await Promise.all([
@@ -84,6 +97,37 @@ export function ComputerDeviceSettings() {
                 void run(() => thisComputer.setAllowed(allowed), t`Could not change`)
               }
             />
+          }
+        />
+      ) : null}
+      {thisComputer?.allowed && thisComputer.linux && thisComputer.setLinuxDistro ? (
+        <SettingsRow
+          label={
+            <Label htmlFor={distroId} className="text-body font-normal text-foreground">
+              <Trans>Linux for bots</Trans>
+            </Label>
+          }
+          control={
+            <NativeSelect
+              id={distroId}
+              data-testid="this-computer-linux"
+              value={thisComputer.linux.distro ?? ""}
+              disabled={pending}
+              onChange={(event) => {
+                const choose = thisComputer.setLinuxDistro!;
+                const distro = event.target.value || null;
+                void run(() => choose(distro), t`Could not change`);
+              }}
+            >
+              <NativeSelectOption value="">
+                <Trans>Default</Trans>
+              </NativeSelectOption>
+              {thisComputer.linux.distros.map((name) => (
+                <NativeSelectOption key={name} value={name}>
+                  {name}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
           }
         />
       ) : null}

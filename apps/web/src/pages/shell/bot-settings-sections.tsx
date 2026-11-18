@@ -1,5 +1,11 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import type { ComputerMode, ReplyMode, ThinkingLevel } from "@rakazo/contracts";
+import type {
+  Bot,
+  ComputerMode,
+  ReplyMode,
+  ThinkingLevel,
+  UserDeviceSummary,
+} from "@rakazo/contracts";
 import {
   BOT_COMPUTER_MODES,
   BOT_DESCRIPTION_MAX_LENGTH,
@@ -24,29 +30,65 @@ const rowLabelClass = "text-body text-foreground";
 
 type MemoryScope = "isolated" | "shared" | null;
 
+/** Team, the bot's own computer on the server, or the bot's own computer on its owner's PC. */
+export type ComputerChoice = ComputerMode | "device";
+
+export function computerChoice(bot: Pick<Bot, "computerMode" | "computerOnUserDevice">) {
+  return bot.computerOnUserDevice ? ("device" as const) : bot.computerMode;
+}
+
 export function ComputerModePicker({
   value,
   onChange,
+  allowDevice = false,
 }: {
-  value: ComputerMode;
-  onChange: (value: ComputerMode) => void;
+  value: ComputerChoice;
+  onChange: (value: ComputerChoice) => void;
+  /** Offers the owner's own PC; it stays visible while chosen. */
+  allowDevice?: boolean;
 }) {
+  const choices: ComputerChoice[] =
+    allowDevice || value === "device" ? [...BOT_COMPUTER_MODES, "device"] : [...BOT_COMPUTER_MODES];
   return (
-    <div className="grid grid-cols-2 gap-2">
-      {BOT_COMPUTER_MODES.map((mode) => (
+    <div className={`grid gap-2 ${choices.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
+      {choices.map((mode) => (
         <Toggle
           key={mode}
           variant="outline"
           pressed={value === mode}
+          data-testid={`computer-choice-${mode}`}
           onPressedChange={(pressed) => {
             if (pressed) onChange(mode);
           }}
           className="capitalize aria-pressed:border-foreground/40 aria-pressed:text-foreground"
         >
-          {mode === "team" ? <Trans>Team</Trans> : <Trans>Private</Trans>}
+          {mode === "team" ? (
+            <Trans>Team</Trans>
+          ) : mode === "dedicated" ? (
+            <Trans>Private</Trans>
+          ) : (
+            <Trans>My PC</Trans>
+          )}
         </Toggle>
       ))}
     </div>
+  );
+}
+
+/** Whether the owner's PC can serve the computer now, under the choice that sends it there. */
+function DeviceComputerStatus({ devices }: { devices: UserDeviceSummary[] | null | undefined }) {
+  const { t } = useLingui();
+  if (devices === undefined) return null;
+  const connected = devices?.find((device) => device.connected);
+  const paired = devices?.[0];
+  return (
+    <p data-testid="device-computer-status" className="mt-2 text-body-sm text-muted-foreground">
+      {connected
+        ? t`Connected to ${connected.name}`
+        : paired
+          ? t`Offline. Open the Rakazo app on ${paired.name} to use this computer.`
+          : t`Open the Rakazo app on your PC and turn on “Let bots use this computer”.`}
+    </p>
   );
 }
 
@@ -197,12 +239,17 @@ export function ModelSection({
 export function ComputerGroup({
   computerMode,
   onComputerModeChange,
+  allowDevice = false,
+  devices,
   memoryProviderConfigured,
   memoryScope,
   onMemoryScopeChange,
 }: {
-  computerMode: ComputerMode;
-  onComputerModeChange: (mode: ComputerMode) => void;
+  computerMode: ComputerChoice;
+  onComputerModeChange: (mode: ComputerChoice) => void;
+  allowDevice?: boolean;
+  /** The viewer's paired PCs; null where the server reaches none, undefined while loading. */
+  devices?: UserDeviceSummary[] | null;
   memoryProviderConfigured: boolean;
   memoryScope: MemoryScope;
   onMemoryScopeChange: (scope: MemoryScope) => void;
@@ -210,7 +257,12 @@ export function ComputerGroup({
   const { t } = useLingui();
   return (
     <BotPanelGroup label={t`Computer`} plain>
-      <ComputerModePicker value={computerMode} onChange={onComputerModeChange} />
+      <ComputerModePicker
+        value={computerMode}
+        onChange={onComputerModeChange}
+        allowDevice={allowDevice}
+      />
+      {computerMode === "device" ? <DeviceComputerStatus devices={devices} /> : null}
       {memoryProviderConfigured ? (
         <div className="mt-4 text-body text-foreground">
           <Trans>Memory scope</Trans>

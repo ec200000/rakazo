@@ -41,6 +41,8 @@ import {
 import type { ElectronAutoUpdater } from "./auto-update.js";
 import { DesktopUpdateController, serverUpdateFeed } from "./auto-update.js";
 import { createBadgeHandler } from "./badge.js";
+import type { BotComputers } from "./bot-computers.js";
+import { prepareBotComputers } from "./bot-computers.js";
 import { openBrowserAuth } from "./browser-auth.js";
 import { appWindowTargets, desktop } from "./desktop-state.js";
 import { runDocker } from "./docker-cli.js";
@@ -553,6 +555,7 @@ app.whenReady().then(async () => {
         return { png: fitted.toPNG(), ...fitted.getSize() };
       },
     });
+  const botComputers: BotComputers = await prepareBotComputers(userDataDir).catch(() => ({}));
   desktop.userDevices = createUserDeviceAccess({
     userDataDir,
     cipher: deviceTokenCipher(),
@@ -577,6 +580,7 @@ app.whenReady().then(async () => {
         token,
         root: path.join(userDataDir, "computers"),
         screen: hostScreen,
+        computer: botComputers.computer,
         ...events,
       }),
   });
@@ -728,7 +732,9 @@ app.whenReady().then(async () => {
   };
   const deviceState = async (origin: string | null): Promise<RakazoDesktopDevice | null> => {
     const state = origin === null ? null : desktop.userDevices?.state(origin);
-    return state ? { ...state, name: await deviceName() } : null;
+    if (!state) return null;
+    const linux = await botComputers.linux?.().catch(() => undefined);
+    return { ...state, name: await deviceName(), ...(linux ? { linux } : {}) };
   };
   ipcMain.handle("desktop.device.state", (event) => deviceState(remoteDeviceOrigin(event)));
   ipcMain.handle("desktop.device.setAllowed", async (event, allowed: unknown) => {
@@ -736,6 +742,12 @@ app.whenReady().then(async () => {
     if (origin === null || typeof allowed !== "boolean") return null;
     await desktop.userDevices?.setAllowed(origin, allowed);
     return deviceState(remoteDeviceOrigin(event));
+  });
+  ipcMain.handle("desktop.device.setLinuxDistro", async (event, distro: unknown) => {
+    const origin = remoteDeviceOrigin(event);
+    if (origin === null || (distro !== null && typeof distro !== "string")) return null;
+    await botComputers.setDistro?.(distro);
+    return deviceState(origin);
   });
   ipcMain.handle(
     "desktop.locale.set",
