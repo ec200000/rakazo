@@ -1854,6 +1854,11 @@ model Computer {
   diskFreeBytes           BigInt?
   /// How full the disk was when the user hid its warning; the warning returns once it is fuller.
   diskDismissedPercent    Int?
+  /// The owner keeps this bot's computer on their own PC, reached through the desktop app's
+  /// connection; only a bot's own (dedicated) computer can be. `userDeviceId` is the paired PC
+  /// that first served it, so its files stay on one machine; null until then.
+  onUserDevice            Boolean                  @default(false)
+  userDeviceId            String?
   createdAt               DateTime                 @default(now())
   updatedAt               DateTime                 @updatedAt
   bots                    Bot[]

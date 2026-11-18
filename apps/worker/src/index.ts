@@ -152,6 +152,11 @@ async function main() {
       ? new ScriptedAgentRuntime()
       : new PiAgentRuntime({ sessionRoot: resolvePiSessionRoot(env.dataDir) });
   const sandboxProvider = resolveSandboxProvider(process.env);
+  // Device sockets live in an API process; the worker forwards to whichever one holds it.
+  const userDevices =
+    process.env.USER_DEVICES_ENABLED === "false"
+      ? undefined
+      : new UserDevices({ prisma, forwardSecret: userDeviceForwardSecret(env.encryptionKey) });
   const sandbox = await createRunSandbox(sandboxProvider, {
     ...sandboxProviderOptionsFromEnv(process.env),
     supervisorUrl: process.env.SANDBOX_SUPERVISOR_URL ?? "http://127.0.0.1:7091",
@@ -159,6 +164,7 @@ async function main() {
     dataDir: env.dataDir,
     prisma,
     secrets,
+    userDevices,
   });
   const connectors = createConnectorRuntime(env, { prisma, secrets, events });
   // Never poll inbound here: Telegram allows a single getUpdates consumer,
@@ -241,14 +247,7 @@ async function main() {
     email,
     messaging,
     cloudAgent,
-    // Device sockets live in an API process; the worker forwards to whichever one holds it.
-    userDevices:
-      process.env.USER_DEVICES_ENABLED === "false"
-        ? undefined
-        : new UserDevices({
-            prisma,
-            forwardSecret: userDeviceForwardSecret(env.encryptionKey),
-          }),
+    userDevices,
     paymentWallet,
     shutdownSignal: shutdown.signal,
   });

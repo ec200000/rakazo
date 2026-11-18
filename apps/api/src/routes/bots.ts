@@ -22,6 +22,7 @@ import {
   stopCancelledGroupRuns,
   storeBotSecret,
   toComputerRef,
+  UserDeviceOfflineError,
   validateBotModelChange,
 } from "@rakazo/adapters";
 import type {
@@ -588,7 +589,23 @@ export function botsRoutes(ctx: RouterContext) {
         const bot = await repos.getBot(context.actor, input.botId);
         if (!bot.computer) throw new IsolationError();
         const currentMode = bot.computer.scope === "dedicated" ? "dedicated" : "team";
-        if (currentMode === input.mode) {
+        if (input.onUserDevice && input.mode !== "dedicated")
+          throw new ORPCError("BAD_REQUEST", {
+            message: "Only a bot's own computer can run on a PC",
+          });
+        const onPc = currentMode === "dedicated" && bot.computer.onUserDevice;
+        const toPc = input.mode === "dedicated" && (input.onUserDevice ?? onPc);
+        if (toPc && !onPc) {
+          if (!deps.userDevices)
+            throw new ORPCError("BAD_REQUEST", { message: "This server cannot reach PCs" });
+          // Commands would run on this person's own PC, so only they can send the computer there.
+          if (bot.userId !== context.actor.userId)
+            throw new ORPCError("FORBIDDEN", {
+              message: "Only the bot's owner can run its computer on their PC",
+            });
+        }
+        const moving = currentMode === "dedicated" && input.mode === "dedicated" && toPc !== onPc;
+        if (currentMode === input.mode && !moving) {
           try {
             return await repos.setBotComputer(context.actor, bot.id, input.mode);
           } catch (error) {
@@ -622,7 +639,10 @@ export function botsRoutes(ctx: RouterContext) {
             const ctx = computerContext(context.actor, bot.id, "computer.switch");
             const ref = toComputerRef(bot.computer);
             if (bot.computer.state === "running") {
-              await checkpointAndStopComputer(deps, bot.computer, ref, ctx);
+              await checkpointAndStopComputer(deps, bot.computer, ref, ctx).catch((error) => {
+                // A PC that is off keeps its files there; the computer moves with its last save.
+                if (!(onPc && error instanceof UserDeviceOfflineError)) throw error;
+              });
             }
             await expireComputerExecutionLeases(deps.prisma, {
               computerId: bot.computer.id,
@@ -645,7 +665,7 @@ export function botsRoutes(ctx: RouterContext) {
             });
             await recordComputerRunEnd(deps.prisma, bot.computer, "stopped");
           }
-          const updated = await repos.setBotComputer(context.actor, bot.id, input.mode);
+          const updated = await repos.setBotComputer(context.actor, bot.id, input.mode, toPc);
           deps.analytics?.capture(context.actor.userId, {
             name: "bot_setting_changed",
             setting: "computer",

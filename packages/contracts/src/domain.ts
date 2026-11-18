@@ -83,6 +83,8 @@ export const InstructionVersionSchema = z.object({
 export const BotSchema = z.object({
   id: Id,
   spaceId: Id,
+  /** The person the bot belongs to. Absent from older servers. */
+  ownerId: z.string().optional(),
   name: z.string(),
   /** Always empty; installed mobile apps still read it. */
   title: z.string(),
@@ -119,6 +121,8 @@ export const BotSchema = z.object({
   threadStatus: z.string().optional(),
   runErrorId: Id.nullable().default(null),
   computerMode: ComputerModeSchema,
+  /** The bot's own computer runs on its owner's PC, through the desktop app. */
+  computerOnUserDevice: z.boolean().optional(),
   updatedAt: z.string(),
   createdAt: z.string(),
   voiceId: z.string().nullable(),

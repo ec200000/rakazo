@@ -166,6 +166,8 @@ export async function loadComputerOwnerSettings(
 }
 export async function refreshComputerProvider(sandbox: SandboxProvider) {
   if (sandbox instanceof ConfiguredSandbox) await sandbox.refresh();
+  // A router in front, such as the one for computers on their owners' devices.
+  else if ("wrapped" in sandbox) await refreshComputerProvider(sandbox.wrapped as SandboxProvider);
 }
 
 /** Resolve settings per operation; retain only the adapter for each current ciphertext. */

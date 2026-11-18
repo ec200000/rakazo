@@ -80,6 +80,7 @@ function mapBot(
   bot: {
     id: string;
     spaceId: string;
+    userId?: string;
     name: string;
     description: string;
     instructions: string;
@@ -99,7 +100,7 @@ function mapBot(
     createdAt: Date;
     updatedAt: Date;
     thread: { id: string; reads: Array<{ unread: boolean; snoozedUntil: Date | null }> } | null;
-    computer: { scope: string } | null;
+    computer: { scope: string; onUserDevice?: boolean } | null;
     voiceId?: string | null;
     autoSpeak?: boolean;
     modelProvider?: string | null;
@@ -127,6 +128,7 @@ function mapBot(
   return {
     id: bot.id,
     spaceId: bot.spaceId,
+    ...(bot.userId ? { ownerId: bot.userId } : {}),
     name: bot.name,
     title: "",
     description: bot.description,
@@ -149,6 +151,7 @@ function mapBot(
     status,
     runErrorId,
     computerMode: bot.computer ? parseComputerMode(bot.computer.scope) : "team",
+    computerOnUserDevice: Boolean(bot.computer?.scope === "dedicated" && bot.computer.onUserDevice),
     createdAt: bot.createdAt.toISOString(),
     updatedAt: updatedAt.toISOString(),
     voiceId: bot.voiceId ?? null,
@@ -376,7 +379,7 @@ export function createRepos(
             include: {
               thread: { include: { reads: readStateFor(actor.userId) } },
               runs: activeRunSelection,
-              computer: { select: { scope: true } },
+              computer: { select: { scope: true, onUserDevice: true } },
             },
             orderBy: [{ pinned: "desc" }, { position: "asc" }, { createdAt: "asc" }],
           }),
@@ -745,7 +748,13 @@ export function createRepos(
       });
     },
 
-    async setBotComputer(actor: Actor, botId: string, mode: ComputerMode): Promise<Bot> {
+    /** `onUserDevice` moves a bot's own computer to its owner's PC or back; the caller checks who may. */
+    async setBotComputer(
+      actor: Actor,
+      botId: string,
+      mode: ComputerMode,
+      onUserDevice?: boolean,
+    ): Promise<Bot> {
       const bot = await prisma.bot.findFirst({
         where: { id: botId, spaceId: actor.spaceId },
         include: { computer: true },
@@ -768,6 +777,17 @@ export function createRepos(
             botId,
             kind,
           });
+          if (
+            mode === "dedicated" &&
+            onUserDevice !== undefined &&
+            computer.onUserDevice !== onUserDevice
+          ) {
+            // A new choice starts on whichever of the owner's PCs serves it first.
+            await tx.computer.update({
+              where: { id: computer.id },
+              data: { onUserDevice, userDeviceId: null },
+            });
+          }
           return tx.bot.update({
             where: { id: botId },
             data: { computerId: computer.id },

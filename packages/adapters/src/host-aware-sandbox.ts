@@ -27,9 +27,15 @@ import {
   loadComputerProviderSelection,
 } from "./configured-sandbox.js";
 import { assertHostCommandsAllowed, DesktopSandboxProvider } from "./desktop-sandbox.js";
-import { HostComputerSandbox } from "./host-computer-sandbox.js";
+import { HostComputerSandbox, hostComputerHttpTransport } from "./host-computer-sandbox.js";
 import type { SandboxProviderOptions } from "./sandbox-factory.js";
 import { createSandboxProvider } from "./sandbox-factory.js";
+import {
+  computerOnUserDevice,
+  UserDeviceRoutedSandbox,
+  userDeviceComputerTransport,
+} from "./user-device-computer.js";
+import type { UserDeviceGateway } from "./user-device-protocol.js";
 
 export function sandboxKindForBot(envKind: string, computerHost: string | null | undefined) {
   if (envKind === "docker" && computerHost === "this-mac") return "desktop";
@@ -37,6 +43,24 @@ export function sandboxKindForBot(envKind: string, computerHost: string | null |
 }
 
 export async function createRunSandbox(
+  kind: string,
+  opts: SandboxProviderOptions & {
+    prisma?: PrismaClient;
+    secrets?: Pick<SecretStore, "load" | "onChange">;
+    /** Lets owners keep a bot's computer on their own PC, through the desktop app's connection. */
+    userDevices?: UserDeviceGateway;
+  },
+): Promise<SandboxProvider> {
+  const sandbox = await createConfiguredRunSandbox(kind, opts);
+  if (!opts.prisma || !opts.userDevices || kind === "desktop") return sandbox;
+  return new UserDeviceRoutedSandbox(
+    sandbox,
+    userDeviceComputerTransport({ prisma: opts.prisma, devices: opts.userDevices }),
+    computerOnUserDevice(opts.prisma),
+  );
+}
+
+async function createConfiguredRunSandbox(
   kind: string,
   opts: SandboxProviderOptions & {
     prisma?: PrismaClient;
@@ -121,7 +145,9 @@ async function createBaseRunSandbox(
   if (kind !== "docker" || !opts.prisma) return primary;
   return new HostAwareSandbox(
     primary,
-    new HostComputerSandbox(opts.hostComputerUrl ?? "", opts.hostComputerToken ?? ""),
+    new HostComputerSandbox(
+      hostComputerHttpTransport(opts.hostComputerUrl ?? "", opts.hostComputerToken ?? ""),
+    ),
     async () => {
       const settings = await opts.prisma!.deploymentSettings.findUnique({
         where: { id: "default" },

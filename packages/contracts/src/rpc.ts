@@ -651,7 +651,16 @@ export const appContract = {
         }),
       )
       .output(BotSchema),
-    setComputer: oc.input(z.object({ botId: Id, mode: ComputerModeSchema })).output(BotSchema),
+    setComputer: oc
+      .input(
+        z.object({
+          botId: Id,
+          mode: ComputerModeSchema,
+          /** With "dedicated": run it on the owner's PC (true) or the server's (false). */
+          onUserDevice: z.boolean().optional(),
+        }),
+      )
+      .output(BotSchema),
     archive: oc.input(botId).output(z.object({ ok: z.literal(true) })),
     restore: oc.input(botId).output(z.object({ ok: z.literal(true) })),
     remove: oc

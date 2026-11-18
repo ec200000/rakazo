@@ -7,6 +7,7 @@ import {
   SandboxUnresponsiveError,
   VoiceAccountError,
 } from "@rakazo/adapter-kit";
+import { UserDeviceComputerRefusedError, UserDeviceOfflineError } from "@rakazo/adapters";
 import {
   IsolationError,
   ProviderTransactionBusyError,
@@ -65,6 +66,15 @@ export function handleRpcError(
     throw new ORPCError("SERVICE_UNAVAILABLE", { message: unavailable.message, cause: error });
   }
   // A provider kept another transaction busy past the wait; nothing failed, so the caller retries.
+  // A computer kept on its owner's PC: someone else asked, or the app there is closed.
+  if (error instanceof UserDeviceComputerRefusedError) {
+    markExpectedFailure();
+    throw new ORPCError("FORBIDDEN", { message: error.message, cause: error });
+  }
+  if (error instanceof UserDeviceOfflineError) {
+    markExpectedFailure();
+    throw new ORPCError("SERVICE_UNAVAILABLE", { message: error.message, cause: error });
+  }
   if (error instanceof ProviderTransactionBusyError) {
     getLogger().warn(`rpc ${path.join("/")} provider transaction busy`);
     markExpectedFailure();
