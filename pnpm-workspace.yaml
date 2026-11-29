@@ -18,9 +18,12 @@ packageExtensions:
     dependencies:
       "@emnapi/runtime": 1.11.3
 
+# win32 too, so a Windows desktop build made on a Mac (build-windows-desktop.sh) gets the
+# Windows binaries of native packages such as koffi.
 supportedArchitectures:
   os:
     - current
+    - win32
   cpu:
     - current
     - x64

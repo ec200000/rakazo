@@ -39,4 +39,15 @@ fi
 rm -rf apps/desktop/out
 (cd apps/desktop && CSC_IDENTITY_AUTO_DISCOVERY=false npx electron-builder --win nsis --x64 \
   --publish never -c.extraMetadata.version="$VERSION")
+# electron-builder packs whatever native binaries pnpm installed, so a build that got only this
+# machine's would install fine and then crash on start ("Cannot find the native Koffi module").
+unpacked=apps/desktop/out/win-unpacked/resources/app.asar.unpacked/node_modules
+for binary in "@koromix/koffi-win32-x64/win32_x64/koffi.node" \
+  "@oxc-parser/binding-win32-x64-msvc/parser.win32-x64-msvc.node"; do
+  if [[ ! -f "$unpacked/$binary" ]]; then
+    echo "The installer lacks $binary: pnpm skipped the Windows binaries" \
+      "(check supportedArchitectures in pnpm-workspace.yaml)." >&2
+    exit 1
+  fi
+done
 ls -la apps/desktop/out/latest.yml "apps/desktop/out/Rakazo-Setup-$VERSION.exe"
