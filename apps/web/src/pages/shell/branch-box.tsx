@@ -13,8 +13,8 @@ const SHOWN = 50;
 
 /**
  * The branch this bot works on, above its chat. The person picks an existing branch or types a
- * new name; the bot never names branches itself, and creates a new one from the base branch
- * the next time it syncs.
+ * new name, which is created on the server in each repository from its base branch; the bot
+ * never names branches itself.
  */
 export function BranchBox({ bot }: { bot: Pick<Bot, "id" | "repos" | "repoBranch"> }) {
   const { t } = useLingui();
@@ -40,10 +40,14 @@ export function BranchBox({ bot }: { bot: Pick<Bot, "id" | "repos" | "repoBranch
   const exists = (branches.data?.branches ?? []).includes(typed);
   const typedValid = typed !== "" && GitBranchNameSchema.safeParse(typed).success;
 
-  async function choose(branch: string) {
+  async function choose(branch: string, create = false) {
     setSaving(true);
     setError(null);
     try {
+      if (create) {
+        await rpc.bots.createBranch({ botId: bot.id, name: branch });
+        await queryClient.invalidateQueries({ queryKey: queries.bots.repositoryBranches.key() });
+      }
       await rpc.bots.update({ botId: bot.id, repoBranch: branch });
       await queryClient.invalidateQueries({ queryKey: queries.bots.key() });
       setOpen(false);
@@ -100,7 +104,7 @@ export function BranchBox({ bot }: { bot: Pick<Bot, "id" | "repos" | "repoBranch
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === "Enter" && typedValid && !saving) void choose(typed);
+            if (event.key === "Enter" && typedValid && !saving) void choose(typed, !exists);
           }}
           placeholder={t`Branch name`}
           aria-label={t`Branch name`}
@@ -117,10 +121,10 @@ export function BranchBox({ bot }: { bot: Pick<Bot, "id" | "repos" | "repoBranch
             size="sm"
             variant="secondary"
             disabled={saving}
-            onClick={() => void choose(typed)}
+            onClick={() => void choose(typed, true)}
             className="justify-start"
           >
-            <Plus className="size-4" />
+            {saving ? <Spinner className="size-4" /> : <Plus className="size-4" />}
             <span className="truncate">
               <Trans>New branch "{typed}"</Trans>
             </span>

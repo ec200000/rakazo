@@ -67,6 +67,56 @@ describe("Azure DevOps preset", () => {
     ]);
   });
 
+  it("creates a branch with the refs array as the body, and compares branches by name", async () => {
+    const ref = {
+      name: "refs/heads/users/itay/x",
+      oldObjectId: "0".repeat(40),
+      newObjectId: "a".repeat(40),
+    };
+    const created = await call("ado_create_branch", {
+      project: "Pay",
+      repository: "api",
+      body: [ref],
+    });
+    expect(created.method).toBe("POST");
+    expect(new URL(created.url).pathname).toBe(
+      "/tfs/DefaultCollection/Pay/_apis/git/repositories/api/refs",
+    );
+    expect(JSON.parse(created.body)).toEqual([ref]);
+
+    const compared = new URL(
+      (
+        await call("ado_compare_branches", {
+          project: "Pay",
+          repository: "api",
+          baseVersion: "main",
+          targetVersion: "users/itay/x",
+        })
+      ).url,
+    );
+    expect(Object.fromEntries(compared.searchParams)).toEqual({
+      "api-version": "7.0",
+      baseVersion: "main",
+      baseVersionType: "branch",
+      targetVersion: "users/itay/x",
+      targetVersionType: "branch",
+    });
+  });
+
+  it("abandons a pull request with a PATCH of its status only", async () => {
+    const request = await call("ado_update_pull_request", {
+      project: "Pay",
+      repository: "api",
+      pullRequestId: 7,
+      status: "abandoned",
+    });
+    expect(request.method).toBe("PATCH");
+    expect(new URL(request.url).pathname).toBe(
+      "/tfs/DefaultCollection/Pay/_apis/git/repositories/api/pullRequests/7",
+    );
+    expect(JSON.parse(request.body)).toEqual({ status: "abandoned" });
+  });
+
   it("lists a person's pull requests with the API version always set", async () => {
     const request = await call("ado_list_pull_requests", {
       project: "Payments Team",

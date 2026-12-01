@@ -22,6 +22,8 @@ export const CORE_BUILTIN_TOOL_NAMES: ReadonlySet<string> = new Set([
   "shell",
   "repo_status",
   "repo_sync",
+  "repo_add",
+  "repo_pull",
   "repo_push",
   "cluster_read",
   "cluster_change",

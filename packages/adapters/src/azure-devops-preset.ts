@@ -1,7 +1,8 @@
 /**
  * Azure DevOps Server as a ready-made API connector: the deployment names its collection URL,
  * each person installs it with their own personal access token, and their bots get these
- * operations (repositories, branches, pull requests, comments, votes) acting as that person.
+ * operations (repositories, branches, commits, pull requests, comments, votes, work items)
+ * acting as that person.
  */
 import type { McpSourcePreset } from "@rakazo/contracts";
 
@@ -84,6 +85,90 @@ export function azureDevOpsOperations(apiVersion = DEFAULT_AZURE_DEVOPS_API_VERS
         ["project", "repository"],
       ),
       fixedQuery: { ...v, filter: "heads/" },
+    },
+    {
+      id: "ado_list_commits",
+      name: "ado_list_commits",
+      description:
+        "List commits. " +
+        "Recent commits of a branch, newest first, optionally only those touching a path or by " +
+        "an author.",
+      method: "GET",
+      path: "/{project}/_apis/git/repositories/{repository}/commits",
+      readOnly: true,
+      inputSchema: object(
+        {
+          project,
+          repository,
+          "searchCriteria.itemVersion.version": { type: "string", description: "Branch name." },
+          "searchCriteria.itemPath": {
+            type: "string",
+            description: "Only commits touching this path.",
+          },
+          "searchCriteria.author": { type: "string" },
+          "searchCriteria.$top": {
+            type: "integer",
+            description: "At most this many (default 100).",
+          },
+        },
+        ["project", "repository"],
+      ),
+      fixedQuery: v,
+    },
+    {
+      id: "ado_compare_branches",
+      name: "ado_compare_branches",
+      description:
+        "Compare branches. " +
+        "How targetVersion differs from baseVersion: aheadCount, behindCount and the files changed.",
+      method: "GET",
+      path: "/{project}/_apis/git/repositories/{repository}/diffs/commits",
+      readOnly: true,
+      inputSchema: object(
+        {
+          project,
+          repository,
+          baseVersion: { type: "string", description: "Base branch name, e.g. main." },
+          targetVersion: { type: "string", description: "Branch to compare, e.g. feature-x." },
+          $top: { type: "integer", description: "At most this many changed files." },
+        },
+        ["project", "repository", "baseVersion", "targetVersion"],
+      ),
+      fixedQuery: { ...v, baseVersionType: "branch", targetVersionType: "branch" },
+    },
+    {
+      id: "ado_create_branch",
+      name: "ado_create_branch",
+      description:
+        "Create a branch. " +
+        'Creates a branch at a commit: body is [{"name": "refs/heads/<name>", "oldObjectId": ' +
+        '"0000000000000000000000000000000000000000", "newObjectId": "<commit>"}], the commit ' +
+        "being another branch's objectId from ado_list_branches. Only with a branch name the " +
+        "person gave; never invent one.",
+      method: "POST",
+      path: "/{project}/_apis/git/repositories/{repository}/refs",
+      readOnly: false,
+      inputSchema: object(
+        {
+          project,
+          repository,
+          body: {
+            type: "array",
+            minItems: 1,
+            maxItems: 1,
+            items: object(
+              {
+                name: { type: "string" },
+                oldObjectId: { type: "string" },
+                newObjectId: { type: "string" },
+              },
+              ["name", "oldObjectId", "newObjectId"],
+            ),
+          },
+        },
+        ["project", "repository", "body"],
+      ),
+      fixedQuery: v,
     },
     {
       id: "ado_list_pull_requests",
@@ -202,6 +287,19 @@ export function azureDevOpsOperations(apiVersion = DEFAULT_AZURE_DEVOPS_API_VERS
       fixedQuery: v,
     },
     {
+      id: "ado_get_work_item",
+      name: "ado_get_work_item",
+      description:
+        "Get a work item. " +
+        "An Azure Boards work item (issue, bug, user story, task): title, description, " +
+        "acceptance criteria, state and links to related items and pull requests.",
+      method: "GET",
+      path: "/_apis/wit/workitems/{id}",
+      readOnly: true,
+      inputSchema: object({ id: { type: "integer", description: "Work item number." } }, ["id"]),
+      fixedQuery: { ...v, $expand: "all" },
+    },
+    {
       id: "ado_find_people",
       name: "ado_find_people",
       description:
@@ -244,6 +342,30 @@ export function azureDevOpsOperations(apiVersion = DEFAULT_AZURE_DEVOPS_API_VERS
           },
         },
         ["project", "repository", "sourceRefName", "targetRefName", "title"],
+      ),
+      fixedQuery: v,
+    },
+    {
+      id: "ado_update_pull_request",
+      name: "ado_update_pull_request",
+      description:
+        "Update a pull request. " +
+        "Change its title or description, mark it draft or ready (isDraft), or abandon it " +
+        '(status "abandoned") or reactivate it ("active"). Ask the person before abandoning.',
+      method: "PATCH",
+      path: pr,
+      readOnly: false,
+      inputSchema: object(
+        {
+          project,
+          repository,
+          pullRequestId,
+          title: { type: "string" },
+          description: { type: "string" },
+          isDraft: { type: "boolean" },
+          status: { type: "string", enum: ["active", "abandoned"] },
+        },
+        ["project", "repository", "pullRequestId"],
       ),
       fixedQuery: v,
     },

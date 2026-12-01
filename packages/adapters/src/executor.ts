@@ -1280,7 +1280,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             trigger: run.trigger,
             semanticMemoryEnabled,
             semanticMemoryForgets: Boolean(semanticMemory?.forget),
-            repository: botRepositoryPlan(bot).repositories.length > 0,
+            // A chat with a working branch can add the repositories its task needs.
+            repository: botRepositoryPlan(bot).repositories.length > 0 || Boolean(bot.repoBranch),
             clusters: clusters.length > 0,
             services: botServices() !== null && !nonOwnerChatRun,
             mediaImagesEnabled: Boolean(deps.artifacts && mediaGeneration?.capabilities.images),

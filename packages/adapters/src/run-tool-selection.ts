@@ -109,6 +109,8 @@ export const SERVICE_TOOL_NAMES: ReadonlySet<string> = new Set([
 export const REPO_TOOL_NAMES: ReadonlySet<string> = new Set([
   "repo_status",
   "repo_sync",
+  "repo_add",
+  "repo_pull",
   "repo_push",
 ]);
 

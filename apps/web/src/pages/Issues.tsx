@@ -1,6 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { Bot, WorkItemDetail, WorkItemSummary, WorkItemView } from "@rakazo/contracts";
+import { GitBranchNameSchema } from "@rakazo/contracts";
 import {
   Button,
   buttonVariants,
@@ -30,7 +31,6 @@ import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { IconTooltip } from "../components/IconTooltip";
 import { takeInitialBootstrap } from "../lib/bootstrap";
-import { replaceComposerDraft } from "../lib/composer-draft";
 import { desktopBridge } from "../lib/desktop";
 import { useSpaceQueries } from "../lib/query";
 import { formatRelativeTime } from "../lib/relative-time";
@@ -240,6 +240,8 @@ function IssuePane({ id }: { id: number }) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [starting, setStarting] = useState<Bot | null>(null);
+  const [branch, setBranch] = useState("");
   const bots =
     useQuery({
       queryKey: queries.bootstrap.queryKey({ input: {} }),
@@ -279,17 +281,33 @@ function IssuePane({ id }: { id: number }) {
   }
   const item: WorkItemDetail = detail.data;
 
-  function startBot(bot: Bot) {
+  // A new chat per issue, made from the bot the person picks, on the branch they type.
+  async function startChat(bot: Bot, branch: string) {
     const description = item.description ? `\n\n${item.description.slice(0, 3000)}` : "";
-    replaceComposerDraft(
-      `bot:${bot.id}`,
+    const text =
       t`Please work on ${item.type} #${item.id} "${item.title}" (${item.webUrl ?? ""}).` +
-        description +
-        `\n\n${t`I'll choose the branch in the Branch box. When it's done, ask me before opening a pull request, and link it to #${item.id}.`}`,
-      [],
-    );
-    navigate(`/app/${bot.id}`);
+      description +
+      `\n\n${t`Work on the branch ${branch}, in whichever repositories this needs; add any you don't have. When it's done, ask me before opening a pull request, and link it to #${item.id}.`}`;
+    setBusy("start");
+    setError(null);
+    try {
+      const chat = await rpc.bots.startIssueChat({
+        botId: bot.id,
+        name: `#${item.id} ${item.title}`.slice(0, 80),
+        branch,
+      });
+      await rpc.threads.send({ botId: chat.id, text });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queries.bots.key() }),
+        queryClient.invalidateQueries({ queryKey: queries.bootstrap.key() }),
+      ]);
+      navigate(`/app/${chat.id}`);
+    } catch (err) {
+      setError(errorText(err, t`Could not start the chat`));
+      setBusy(null);
+    }
   }
+  const branchValid = GitBranchNameSchema.safeParse(branch.trim()).success;
 
   return (
     <div className="rk-scroll flex h-full flex-col overflow-y-auto" data-testid="issue-pane">
@@ -376,20 +394,57 @@ function IssuePane({ id }: { id: number }) {
                 render={<Button size="sm" disabled={Boolean(busy)} data-testid="issue-start-bot" />}
               >
                 <MessageSquare className="size-4" />
-                <Trans>Start a bot on this</Trans>
+                <Trans>Start a chat on this</Trans>
                 <ChevronDown className="size-3.5" />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" className="min-w-48">
-                {bots.map((bot) => (
-                  <DropdownMenuItem key={bot.id} onClick={() => startBot(bot)}>
-                    {bot.name}
-                  </DropdownMenuItem>
-                ))}
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel>
+                    <Trans>New chat from</Trans>
+                  </DropdownMenuLabel>
+                  {bots.map((bot) => (
+                    <DropdownMenuItem key={bot.id} onClick={() => setStarting(bot)}>
+                      {bot.name}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuGroup>
               </DropdownMenuContent>
             </DropdownMenu>
           ) : null}
           {busy ? <Spinner className="size-4 text-muted-foreground" /> : null}
         </div>
+        {starting ? (
+          <form
+            className="flex flex-wrap items-center gap-2"
+            data-testid="issue-start-branch"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (branchValid && !busy) void startChat(starting, branch.trim());
+            }}
+          >
+            <Input
+              value={branch}
+              onChange={(event) => setBranch(event.target.value)}
+              placeholder={t`Branch name`}
+              aria-label={t`Branch for ${starting.name}`}
+              className="h-8 w-64"
+              spellCheck={false}
+              autoComplete="off"
+              autoFocus
+            />
+            <Button type="submit" size="sm" disabled={!branchValid || Boolean(busy)}>
+              <Trans>Start with {starting.name}</Trans>
+            </Button>
+            <Button type="button" size="sm" variant="ghost" onClick={() => setStarting(null)}>
+              <Trans>Cancel</Trans>
+            </Button>
+            {branch.trim() && !branchValid ? (
+              <p className="w-full text-body-sm text-destructive">
+                <Trans>That is not a valid branch name.</Trans>
+              </p>
+            ) : null}
+          </form>
+        ) : null}
         {error ? (
           <p role="alert" className="text-body-sm text-destructive">
             {error}

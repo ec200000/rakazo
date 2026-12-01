@@ -4,6 +4,7 @@
  * always come from the person (the bot's Branch box); nothing here invents one.
  */
 
+import { createHash } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -153,15 +154,74 @@ export function botRepositoryEntries(
   });
 }
 
-/** Clones once, fetches, then switches to the person's branch (made from the base when new). */
+/**
+ * The person's name and email for commits in this repository only: in a worktree of a shared
+ * clone they go in the worktree's own config, so chats of different people never mix them.
+ */
+const SET_IDENTITY = `scope=""
+[ -f .git ] && scope="--worktree"
+[ -n "\${REPO_USER_NAME:-}" ] && git config $scope user.name "$REPO_USER_NAME"
+[ -n "\${REPO_USER_EMAIL:-}" ] && git config $scope user.email "$REPO_USER_EMAIL"`;
+
+/**
+ * Where the chats of one team computer keep their shared clone of a repository, relative to
+ * the computer's root: shared/.git-repos/<name>-<hash>.git.
+ */
+export function sharedRepositoryDir(repoUrl: string): string {
+  const name = repositoryFolder(repoUrl).slice("repos/".length);
+  const hash = createHash("sha256")
+    .update(repoUrl.replace(/\.git$/, ""))
+    .digest("hex");
+  return `shared/.git-repos/${name}-${hash.slice(0, 12)}.git`;
+}
+
+/**
+ * Clones once, fetches, then switches to the person's branch (made from the base when new).
+ * With REPO_SHARED_DIR (team computers) a new folder becomes a git worktree of one bare clone
+ * that every chat on the computer shares; each sync first repairs what a save may have dropped
+ * (empty folders) or moved (absolute worktree links) and forgets worktrees of deleted chats.
+ * Folders cloned before stay plain clones.
+ */
 export const REPO_SYNC_SCRIPT = `set -eu
 mkdir -p "$(dirname "$REPO_DIR")"
-if [ ! -d "$REPO_DIR/.git" ]; then git clone --no-tags "$REPO_URL" "$REPO_DIR"; fi
+fetched=0
+if [ -n "\${REPO_SHARED_DIR:-}" ] && [ ! -d "$REPO_DIR/.git" ]; then
+  here="$(pwd)"
+  mkdir -p "$REPO_SHARED_DIR"
+  shared="$(cd "$REPO_SHARED_DIR" && pwd)"
+  if command -v flock >/dev/null 2>&1; then
+    exec 9>"$shared.lock"
+    flock -w 600 9
+  fi
+  if [ ! -f "$shared/HEAD" ]; then
+    git init --quiet --bare "$shared"
+    git -C "$shared" remote add origin "$REPO_URL"
+    git -C "$shared" config extensions.worktreeConfig true
+    git -C "$shared" config --unset core.bare
+    git -C "$shared" config --worktree core.bare true
+  fi
+  mkdir -p "$shared/refs/heads" "$shared/refs/tags" "$shared/objects/info" "$shared/objects/pack"
+  git -C "$shared" remote set-url origin "$REPO_URL"
+  git -C "$shared" fetch --prune --no-tags origin
+  fetched=1
+  # Relink every chat's worktree of this clone (the home may have moved), then forget those
+  # whose chat was deleted. Only worktrees naming this clone's own folder are touched.
+  set --
+  for wt in "$shared"/../../../bots/*/repos/*; do
+    if [ -f "$wt/.git" ] && grep -q "/$(basename "$shared")/worktrees/" "$wt/.git"; then
+      set -- "$@" "$(cd "$wt" && pwd)"
+    fi
+  done
+  if [ "$#" -gt 0 ]; then git -C "$shared" worktree repair "$@" >/dev/null 2>&1 || true; fi
+  git -C "$shared" worktree prune
+  [ -f "$REPO_DIR/.git" ] || git -C "$shared" worktree add --quiet --detach "$here/$REPO_DIR" "origin/$REPO_BASE"
+  if command -v flock >/dev/null 2>&1; then flock -u 9; fi
+fi
+if [ ! -e "$REPO_DIR/.git" ]; then git clone --no-tags "$REPO_URL" "$REPO_DIR"; fi
 cd "$REPO_DIR"
-git remote set-url origin "$REPO_URL"
-[ -n "\${REPO_USER_NAME:-}" ] && git config user.name "$REPO_USER_NAME"
-[ -n "\${REPO_USER_EMAIL:-}" ] && git config user.email "$REPO_USER_EMAIL"
-git fetch --prune origin
+[ -f .git ] || git remote set-url origin "$REPO_URL"
+${SET_IDENTITY}
+[ "$fetched" = 1 ] || git fetch --prune origin
 if [ -z "\${REPO_BRANCH:-}" ]; then
   git status --short --branch
   echo "No working branch is set. Ask the person to choose one in the Branch box above the chat."
@@ -182,7 +242,7 @@ echo "Repository: $REPO_DIR"
 git status --short --branch
 git log --oneline -3`;
 
-/** Pushes the working branch, and only it. */
+/** Pushes the working branch, and only it; REPO_PUSH_FORCE=1 replaces it after a rebase. */
 export const REPO_PUSH_SCRIPT = `set -eu
 cd "$REPO_DIR"
 current="$(git rev-parse --abbrev-ref HEAD)"
@@ -190,7 +250,62 @@ if [ "$current" != "$REPO_BRANCH" ]; then
   echo "On $current, not the working branch $REPO_BRANCH. Run repo_sync first." >&2
   exit 1
 fi
-git push --set-upstream origin "$REPO_BRANCH"
+if [ "\${REPO_PUSH_FORCE:-0}" = 1 ]; then
+  git push --force-with-lease --set-upstream origin "$REPO_BRANCH"
+else
+  git push --set-upstream origin "$REPO_BRANCH"
+fi
+git status --short --branch`;
+
+/**
+ * Brings the working branch up to date: from its own copy on the server (REPO_PULL_FROM=branch)
+ * or from the base branch (base), by merge or, with REPO_PULL_REBASE=1, rebase. Uncommitted
+ * changes are set aside and put back. A conflict stops with the repository mid-merge or
+ * mid-rebase and the conflicting files listed.
+ */
+export const REPO_PULL_SCRIPT = `set -eu
+cd "$REPO_DIR" 2>/dev/null || { echo "Not cloned yet: run repo_sync." >&2; exit 1; }
+current="$(git rev-parse --abbrev-ref HEAD)"
+if [ "$current" != "$REPO_BRANCH" ]; then
+  echo "On $current, not the working branch $REPO_BRANCH. Run repo_sync first." >&2
+  exit 1
+fi
+${SET_IDENTITY}
+if [ "\${REPO_PULL_FROM:-branch}" = base ]; then source="$REPO_BASE"; else source="$REPO_BRANCH"; fi
+git fetch --prune origin
+if ! git show-ref --verify --quiet "refs/remotes/origin/$source"; then
+  echo "origin has no branch $source yet; nothing to pull."
+  git status --short --branch
+  exit 0
+fi
+status=0
+if [ "\${REPO_PULL_REBASE:-0}" = 1 ]; then
+  git rebase --autostash "origin/$source" || status=$?
+else
+  git merge --autostash --no-edit "origin/$source" || status=$?
+fi
+if [ "$status" != 0 ]; then
+  conflicts="$(git diff --name-only --diff-filter=U)"
+  if [ -n "$conflicts" ]; then
+    echo "Conflicts with origin/$source in:" >&2
+    echo "$conflicts" >&2
+  fi
+  exit "$status"
+fi
+git status --short --branch
+git log --oneline -3`;
+
+/** Commits every change in the repository with the person's message, as the person. */
+export const REPO_COMMIT_SCRIPT = `set -eu
+cd "$REPO_DIR" 2>/dev/null || { echo "Not cloned yet." >&2; exit 1; }
+${SET_IDENTITY}
+git add -A
+if git diff --cached --quiet; then
+  echo "Nothing to commit."
+  exit 0
+fi
+git commit --quiet -m "$REPO_COMMIT_MESSAGE"
+git log --oneline -1
 git status --short --branch`;
 
 /** Local state only; needs no credential. */
@@ -200,14 +315,17 @@ git status --short --branch
 echo "Recent commits:"
 git log --oneline -5`;
 
-/** The repository's branch names, read by the server with the person's credential. */
-export async function listRemoteBranches(
+/** Only https reaches a repository from the server; the credential rides in config, not the URL. */
+const SERVER_GIT_PROTOCOL = ["-c", "protocol.allow=never", "-c", "protocol.https.allow=always"];
+
+/** A throwaway folder and environment for git commands the server runs against one repository. */
+async function withServerGit<T>(
   repoUrl: string,
   credential: RepositoryCredential | null,
-  run: GitRunner = runGit,
-  base: NodeJS.ProcessEnv = process.env,
-): Promise<string[]> {
-  const dir = await mkdtemp(join(tmpdir(), "rakazo-branches-"));
+  base: NodeJS.ProcessEnv,
+  work: (dir: string, env: NodeJS.ProcessEnv) => Promise<T>,
+): Promise<T> {
+  const dir = await mkdtemp(join(tmpdir(), "rakazo-git-"));
   try {
     const env: NodeJS.ProcessEnv = {
       PATH: base.PATH,
@@ -219,19 +337,26 @@ export async function listRemoteBranches(
     for (const key of ["HTTPS_PROXY", "https_proxy", "NO_PROXY", "no_proxy"]) {
       if (base[key]) env[key] = base[key];
     }
-    const output = await run(
-      [
-        "-c",
-        "protocol.allow=never",
-        "-c",
-        "protocol.https.allow=always",
-        "ls-remote",
-        "--heads",
-        "--",
-        repoUrl,
-      ],
-      { cwd: dir, env, signal: AbortSignal.timeout(30_000), maxBuffer: 8_000_000 },
-    );
+    return await work(dir, env);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+/** The repository's branch names, read by the server with the person's credential. */
+export async function listRemoteBranches(
+  repoUrl: string,
+  credential: RepositoryCredential | null,
+  run: GitRunner = runGit,
+  base: NodeJS.ProcessEnv = process.env,
+): Promise<string[]> {
+  return withServerGit(repoUrl, credential, base, async (dir, env) => {
+    const output = await run([...SERVER_GIT_PROTOCOL, "ls-remote", "--heads", "--", repoUrl], {
+      cwd: dir,
+      env,
+      signal: AbortSignal.timeout(30_000),
+      maxBuffer: 8_000_000,
+    });
     return output
       .toString("utf8")
       .split("\n")
@@ -239,7 +364,55 @@ export async function listRemoteBranches(
       .filter((ref) => ref.startsWith("refs/heads/"))
       .map((ref) => ref.slice("refs/heads/".length))
       .sort((a, b) => a.localeCompare(b));
-  } finally {
-    await rm(dir, { recursive: true, force: true });
-  }
+  });
+}
+
+/**
+ * Creates branch `name` on the repository's server at the tip of `baseBranch`, with the person's
+ * credential. It fetches only the base's last commit (and no file contents where the server
+ * allows), then pushes that commit, which the server already has, under the new name. The push
+ * refuses to move a branch that already exists.
+ */
+export async function createRemoteBranch(
+  repoUrl: string,
+  credential: RepositoryCredential | null,
+  baseBranch: string,
+  name: string,
+  run: GitRunner = runGit,
+  base: NodeJS.ProcessEnv = process.env,
+): Promise<void> {
+  await withServerGit(repoUrl, credential, base, async (dir, env) => {
+    const options = { cwd: dir, env, maxBuffer: 1_000_000 };
+    await run(["init", "--quiet", "--bare", dir], {
+      ...options,
+      signal: AbortSignal.timeout(10_000),
+    });
+    await run(
+      [
+        ...SERVER_GIT_PROTOCOL,
+        "fetch",
+        "--quiet",
+        "--no-tags",
+        "--depth=1",
+        "--filter=blob:none",
+        "--",
+        repoUrl,
+        `refs/heads/${baseBranch}`,
+      ],
+      { ...options, signal: AbortSignal.timeout(120_000) },
+    );
+    await run(
+      [
+        ...SERVER_GIT_PROTOCOL,
+        "push",
+        "--quiet",
+        "--no-verify",
+        `--force-with-lease=refs/heads/${name}:`,
+        "--",
+        repoUrl,
+        `FETCH_HEAD:refs/heads/${name}`,
+      ],
+      { ...options, signal: AbortSignal.timeout(60_000) },
+    );
+  });
 }

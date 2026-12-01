@@ -486,6 +486,44 @@ export const builtinAgentTools: ConnectorTool[] = [
     },
   },
   {
+    name: "repo_add",
+    description:
+      "Add a git repository the task needs to the ones you work on, e.g. one found with ado_list_repositories. The working branch applies to it too; run repo_sync with its folder next.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        url: { type: "string", description: "The repository's https clone URL (remoteUrl)." },
+        baseBranch: {
+          type: "string",
+          description: "Its default branch without refs/heads/, e.g. main.",
+        },
+      },
+      required: ["url", "baseBranch"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "repo_pull",
+    description:
+      'Bring the working branch up to date from its server: from its own copy there (from "branch", the default) or from the repository\'s base branch (from "base"), by merge or, with rebase true, rebase. Uncommitted changes are set aside and put back. On a conflict the repository is left mid-merge or mid-rebase with the files listed: resolve them in the shell and finish with git add and git commit (or git rebase --continue), or undo with git merge --abort (or git rebase --abort). Local git (commit, stash, log, diff) runs in the shell; this handles the network.',
+    inputSchema: {
+      type: "object",
+      properties: {
+        repository: {
+          type: "string",
+          description: "One repository's folder name (as repo_status lists it); omit for all.",
+        },
+        from: {
+          type: "string",
+          enum: ["branch", "base"],
+          description: "branch: its own copy on the server (default). base: the base branch.",
+        },
+        rebase: { type: "boolean", description: "Rebase instead of merging." },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
     name: "repo_push",
     description:
       "Push the working branch of each repository you changed (or the one you name) to its server. Commit with git in the shell first. Only the working branch the person chose can be pushed.",
@@ -495,6 +533,11 @@ export const builtinAgentTools: ConnectorTool[] = [
         repository: {
           type: "string",
           description: "One repository's folder name (as repo_status lists it); omit for all.",
+        },
+        force: {
+          type: "boolean",
+          description:
+            "Replace the branch on the server (with lease) after you rebased it. Only when the person agreed.",
         },
       },
       additionalProperties: false,

@@ -14,12 +14,15 @@ import {
 } from "@rakazo/ui-web";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  ArrowDownToLine,
+  ArrowUpFromLine,
   ChevronDown,
   ChevronRight,
   File,
   Folder,
   GitBranch,
   GitCommitHorizontal,
+  GitMerge,
   RefreshCw,
 } from "lucide-react";
 import { useState } from "react";
@@ -240,6 +243,16 @@ function ChangesTab({
           <RefreshCw className={`size-4 ${changes.isFetching ? "animate-spin" : ""}`} />
         </Button>
       </div>
+      <RepoActions
+        botId={bot.id}
+        folder={folder}
+        baseBranch={data.baseBranch}
+        hasBranch={Boolean(data.workingBranch)}
+        uncommitted={uncommitted}
+        unpushed={Boolean(data.ahead) || (data.ahead === null && data.commits.length > 0)}
+        disabled={busy}
+        onDone={() => void changes.refetch()}
+      />
       {otherBranch ? (
         <p className="rounded-md bg-warning/10 px-3 py-2 text-body-sm">
           <Trans>
@@ -330,6 +343,131 @@ function ChangesTab({
         <p className="text-body-sm text-muted-foreground">
           <Trans>Only the first {data.files.length} files are shown.</Trans>
         </p>
+      ) : null}
+    </div>
+  );
+}
+
+type RepoActionName = "pull" | "mergeBase" | "commit" | "push";
+
+/** The person's own git on the repository: pull, merge the base in, commit and push. */
+function RepoActions({
+  botId,
+  folder,
+  baseBranch,
+  hasBranch,
+  uncommitted,
+  unpushed,
+  disabled,
+  onDone,
+}: {
+  botId: string;
+  folder?: string;
+  baseBranch: string;
+  hasBranch: boolean;
+  uncommitted: number;
+  unpushed: boolean;
+  disabled: boolean;
+  onDone: () => void;
+}) {
+  const { t } = useLingui();
+  const [running, setRunning] = useState<RepoActionName | null>(null);
+  const [committing, setCommitting] = useState(false);
+  const [message, setMessage] = useState("");
+  const [result, setResult] = useState<{ ok: boolean; output: string } | null>(null);
+
+  async function act(action: RepoActionName) {
+    setRunning(action);
+    setResult(null);
+    try {
+      const outcome =
+        action === "commit"
+          ? await rpc.computer.repoAction({ botId, folder, action, message })
+          : await rpc.computer.repoAction({ botId, folder, action });
+      setResult(outcome.ok ? null : outcome);
+      if (outcome.ok && action === "commit") {
+        setCommitting(false);
+        setMessage("");
+      }
+    } catch (err) {
+      setResult({ ok: false, output: errorText(err, t`Git did not finish`) });
+    } finally {
+      setRunning(null);
+      onDone();
+    }
+  }
+
+  const off = disabled || running !== null;
+  const icon = (action: RepoActionName, Icon: typeof GitMerge) =>
+    running === action ? <Spinner className="size-4" /> : <Icon className="size-4" />;
+  return (
+    <div className="space-y-2" data-testid="code-repo-actions">
+      <div className="flex flex-wrap gap-1.5">
+        {hasBranch ? (
+          <>
+            <Button size="sm" variant="secondary" disabled={off} onClick={() => void act("pull")}>
+              {icon("pull", ArrowDownToLine)}
+              <Trans>Pull</Trans>
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={off}
+              onClick={() => void act("mergeBase")}
+            >
+              {icon("mergeBase", GitMerge)}
+              <Trans>Merge {baseBranch}</Trans>
+            </Button>
+          </>
+        ) : null}
+        {uncommitted ? (
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={off}
+            aria-expanded={committing}
+            onClick={() => setCommitting((value) => !value)}
+          >
+            {icon("commit", GitCommitHorizontal)}
+            <Trans>Commit</Trans>
+          </Button>
+        ) : null}
+        {hasBranch && unpushed ? (
+          <Button size="sm" variant="secondary" disabled={off} onClick={() => void act("push")}>
+            {icon("push", ArrowUpFromLine)}
+            <Trans>Push</Trans>
+          </Button>
+        ) : null}
+      </div>
+      {committing && uncommitted ? (
+        <form
+          className="flex gap-1.5"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (message.trim() && !off) void act("commit");
+          }}
+        >
+          <Input
+            value={message}
+            onChange={(event) => setMessage(event.target.value)}
+            placeholder={t`Commit message`}
+            aria-label={t`Commit message`}
+            className="h-8"
+            autoFocus
+          />
+          <Button type="submit" size="sm" disabled={off || !message.trim()}>
+            <Trans>Commit all</Trans>
+          </Button>
+        </form>
+      ) : null}
+      {result ? (
+        <pre
+          role="alert"
+          className="max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-md bg-destructive/10 p-2 font-mono text-label"
+          dir="ltr"
+        >
+          {result.output || t`Git did not finish`}
+        </pre>
       ) : null}
     </div>
   );

@@ -33,6 +33,7 @@ import {
   Eye,
   Folder,
   GitBranch,
+  MessageCircleQuestionMark,
   Play,
   RefreshCw,
   Search,
@@ -101,6 +102,22 @@ export function jenkinsWatchPrompt(job: Pick<JenkinsJob, "fullName" | "path">) {
     "If it failed or is unstable, read the end of its log with jenkins_console, explain in a few sentences what failed and why,",
     'then ask the person with ask_user whether to fix it, with the choices "Fix it" and "Not now".',
     "Do not change code, push, or start builds before they agree. Branch names come only from the person.",
+  ].join(" ");
+}
+
+/**
+ * What the person asks a bot when a build failed: read the build and its log, explain, and, when
+ * code is at fault, offer the fix and make it only once they agree.
+ */
+export function jenkinsFailurePrompt(job: Pick<JenkinsJob, "fullName" | "path">, number: number) {
+  return [
+    `Why did build #${number} of the Jenkins job ${decodeURIComponent(job.fullName)} fail?`,
+    `Read it with jenkins_get_build and its log with jenkins_console (job "${job.path}", number ${number}); failures are usually near the end of the log.`,
+    "Explain in a few sentences what failed and why, and quote the log lines that show it.",
+    'If code in your repositories causes it, find the code, say what change would fix it, and ask me with ask_user whether to fix it, with the choices "Fix it" and "Not now".',
+    "If I agree, fix it on the working branch (ask me for the branch if none is set), run the tests that cover it, commit, and push with repo_push.",
+    "If it is not a code problem (the agent, credentials, the network, a flaky test), say what to check instead.",
+    "Do not change code, push, or start builds before I agree.",
   ].join(" ");
 }
 
@@ -584,16 +601,52 @@ function JobPane({ path }: { path: string }) {
               </ul>
             )}
           </section>
-          {shownBuild ? <ConsolePane path={path} number={shownBuild} /> : null}
+          {shownBuild ? (
+            <ConsolePane
+              job={job}
+              path={path}
+              number={shownBuild}
+              status={job.builds.find((item) => item.number === shownBuild)?.status ?? null}
+              bots={bots}
+            />
+          ) : null}
         </div>
       )}
     </div>
   );
 }
 
-function ConsolePane({ path, number }: { path: string; number: number }) {
+function ConsolePane({
+  job,
+  path,
+  number,
+  status,
+  bots,
+}: {
+  job: JenkinsJobDetail;
+  path: string;
+  number: number;
+  status: JenkinsStatus | null;
+  bots: Bot[];
+}) {
   const { t } = useLingui();
   const queries = useSpaceQueries();
+  const navigate = useNavigate();
+  const [asking, setAsking] = useState(false);
+  const [askError, setAskError] = useState<string | null>(null);
+  const failed = status === "failed" || status === "unstable";
+
+  async function askWhy(bot: Bot) {
+    setAsking(true);
+    setAskError(null);
+    try {
+      await rpc.threads.send({ botId: bot.id, text: jenkinsFailurePrompt(job, number) });
+      navigate(`/app/${bot.id}`);
+    } catch (err) {
+      setAskError(errorText(err, t`Could not ask ${bot.name}`));
+      setAsking(false);
+    }
+  }
   const log = useQuery({
     ...queries.work.jenkinsConsole.queryOptions({ input: { path, number } }),
     refetchInterval: (query) => (query.state.data?.building ? 3_000 : false),
@@ -606,9 +659,50 @@ function ConsolePane({ path, number }: { path: string; number: number }) {
   }, [text]);
   return (
     <section className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <h3 className="mb-2 text-label font-medium uppercase tracking-wide text-muted-foreground">
-        <Trans>Console of #{number}</Trans>
-      </h3>
+      <div className="mb-2 flex min-h-8 items-center gap-2">
+        <h3 className="flex-1 text-label font-medium uppercase tracking-wide text-muted-foreground">
+          <Trans>Console of #{number}</Trans>
+        </h3>
+        {failed && bots.length ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={asking}
+                  data-testid="jenkins-ask-why"
+                />
+              }
+            >
+              {asking ? (
+                <Spinner className="size-4" />
+              ) : (
+                <MessageCircleQuestionMark className="size-4" />
+              )}
+              <Trans>Why did it fail?</Trans>
+              <ChevronDown className="size-3.5" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="min-w-56">
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>
+                  <Trans>Ask a bot to read the log</Trans>
+                </DropdownMenuLabel>
+                {bots.map((bot) => (
+                  <DropdownMenuItem key={bot.id} onClick={() => void askWhy(bot)}>
+                    {bot.name}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : null}
+      </div>
+      {askError ? (
+        <p role="alert" className="mb-2 text-body-sm text-destructive">
+          {askError}
+        </p>
+      ) : null}
       <div
         className="min-h-64 flex-1 overflow-hidden rounded-xl bg-neutral-950 text-neutral-100"
         data-testid="jenkins-console"

@@ -25,9 +25,14 @@ import {
   provisionComputer,
   queueComputerUpdate,
   REPO_CHANGES_SCRIPT,
+  REPO_COMMIT_SCRIPT,
   REPO_FILE_DIFF_SCRIPT,
+  REPO_PULL_SCRIPT,
+  REPO_PUSH_SCRIPT,
   rateLimitEnds,
   releaseComputerExecutionLease,
+  repositoryCredential,
+  repositoryGitEnv,
   resolveBotUploadPath,
   resolveBotWorkspaceCwd,
   resolveBotWorkspacePath,
@@ -46,7 +51,12 @@ import {
   ComputerCommandSchema,
   foldComputerCommands,
 } from "@rakazo/contracts";
-import { ACTIVE_RUN_STATUSES, COMPUTER_USING_RUNS, scrollDirection } from "@rakazo/core";
+import {
+  ACTIVE_RUN_STATUSES,
+  COMPUTER_USING_RUNS,
+  redactSecrets,
+  scrollDirection,
+} from "@rakazo/core";
 import { addScreenProxyCapability } from "@rakazo/core/node/screen-capability";
 import type { ComputerRunEnd } from "@rakazo/db";
 import {
@@ -98,6 +108,15 @@ function chosenRepository(bot: RepoBot, folder: string | undefined) {
   const repo =
     (folder ? repositories.find((entry) => entry.folder === folder) : undefined) ?? repositories[0];
   return { repo: repo ?? null, repositories };
+}
+
+/** A computer's answer that the path is not there (adapters word it differently). */
+function isMissingFileError(error: unknown) {
+  return (
+    error instanceof Error &&
+    (("code" in error && error.code === "ENOENT") ||
+      /No such file or directory/.test(error.message))
+  );
 }
 
 /** Runs a command in a running computer and collects its output, keeping only the end. */
@@ -632,7 +651,7 @@ export function computerRoutes(ctx: RouterContext) {
         const computerMode = parseComputerMode(computer.scope);
         const ctx = computerContext(context.actor, bot.id, "files");
         const storedPath = resolveBotWorkspacePath(computerMode, bot.id, input.path);
-        let entries: Awaited<ReturnType<SandboxProvider["listFiles"]>>;
+        let entries: Awaited<ReturnType<SandboxProvider["listFiles"]>> | null = null;
         if (computer.state === "running" && computer.providerRef) {
           await deps.prisma.computer.updateMany({
             where: { id: computer.id, state: "running" },
@@ -640,11 +659,17 @@ export function computerRoutes(ctx: RouterContext) {
           });
           scheduleComputerSleep(deps.jobs, computer.id);
           const ref = toComputerRef(computer);
-          await ensureComputerWorkspaceLayout(deps.sandbox, ref, computerMode, bot.id, ctx);
-          entries = await deps.sandbox.listFiles(ref, storedPath, ctx);
-        } else {
-          entries = await deps.home.list(computer.homeKey, storedPath, ctx);
+          try {
+            await ensureComputerWorkspaceLayout(deps.sandbox, ref, computerMode, bot.id, ctx);
+            entries = await deps.sandbox.listFiles(ref, storedPath, ctx);
+          } catch (error) {
+            // A folder the bot has not made yet (a repository not cloned yet) is empty, not broken.
+            if (isMissingFileError(error)) return [];
+            // A computer whose machine went away lists what its home kept.
+            await clearGoneSandbox(deps, computer, error);
+          }
         }
+        entries ??= await deps.home.list(computer.homeKey, storedPath, ctx);
         return entries.map((entry) => ({
           ...entry,
           path: displayBotWorkspacePath(computerMode, bot.id, input.path, entry.path),
@@ -670,6 +695,9 @@ export function computerRoutes(ctx: RouterContext) {
             .catch((error: unknown) => {
               if (error instanceof Error && /exceeds|too large/i.test(error.message)) {
                 throw new ORPCError("BAD_REQUEST", { message: "file is too large to preview" });
+              }
+              if (isMissingFileError(error)) {
+                throw new ORPCError("NOT_FOUND", { message: "file not found" });
               }
               throw error;
             });
@@ -972,6 +1000,70 @@ export function computerRoutes(ctx: RouterContext) {
           false,
         );
         return { path: input.path, ...parseRepoFileDiff(output) };
+      }),
+      repoAction: authed.computer.repoAction.handler(async ({ context, input }) => {
+        const bot = await repos.getBot(context.actor, input.botId);
+        if (bot.userId !== context.actor.userId) {
+          throw new ORPCError("FORBIDDEN", { message: "Only the bot's owner can do this." });
+        }
+        const { repo } = chosenRepository(bot, input.folder);
+        if (!repo) throw new ORPCError("BAD_REQUEST", { message: "The bot has no repository." });
+        const { branch } = botRepositoryPlan(bot);
+        if (input.action !== "commit" && !branch) {
+          throw new ORPCError("BAD_REQUEST", {
+            message: "Choose a branch in the Branch box first.",
+          });
+        }
+        const computer = bot.computer;
+        if (computer?.state !== "running" || !computer.providerRef) {
+          throw new ORPCError("CONFLICT", { message: "Wake the computer first." });
+        }
+        await keepComputerAwake(deps, computer.id);
+        const network = input.action !== "commit";
+        const credential = network
+          ? await repositoryCredential(
+              { prisma: deps.prisma, secretStore: deps.secrets },
+              context.actor,
+              repo.url,
+            )
+          : null;
+        const person = await deps.prisma.user.findUnique({
+          where: { id: context.actor.userId },
+          select: { name: true, email: true },
+        });
+        const script =
+          input.action === "commit"
+            ? REPO_COMMIT_SCRIPT
+            : input.action === "push"
+              ? REPO_PUSH_SCRIPT
+              : REPO_PULL_SCRIPT;
+        const result = await collect(
+          deps.sandbox.execute(
+            toComputerRef(computer),
+            {
+              argv: ["bash", "-c", script, `rakazo-repo-${input.action}`],
+              cwd: resolveBotWorkspaceCwd(parseComputerMode(computer.scope), bot.id, undefined),
+              env: {
+                ...(network ? repositoryGitEnv(repo.url, credential) : {}),
+                REPO_URL: repo.url,
+                REPO_DIR: repo.folder,
+                REPO_BASE: repo.baseBranch,
+                REPO_BRANCH: branch,
+                ...(person?.name ? { REPO_USER_NAME: person.name } : {}),
+                ...(person?.email ? { REPO_USER_EMAIL: person.email } : {}),
+                ...(input.action === "mergeBase" ? { REPO_PULL_FROM: "base" } : {}),
+                ...(input.action === "commit" ? { REPO_COMMIT_MESSAGE: input.message } : {}),
+              },
+              timeoutMs: PERSON_COMMAND_TIMEOUT_MS,
+            },
+            computerContext(context.actor, bot.id, `repo.${input.action}`),
+          ),
+          PERSON_COMMAND_OUTPUT_MAX_CHARS,
+        );
+        return {
+          ok: result.exitCode === 0,
+          output: redactSecrets(result.output, credential?.secrets ?? []),
+        };
       }),
       run: authed.computer.run.handler(async ({ context, input }) => {
         const bot = await repos.getBot(context.actor, input.botId);

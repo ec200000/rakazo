@@ -459,18 +459,25 @@ export function botRepositoryInstruction(bot: {
   branch: string | null;
 }): string {
   const repos = bot.repositories;
-  if (repos.length === 0) return "";
+  const adding =
+    "If the task needs a repository you don't have, find it with ado_list_repositories (ask the person which project when unclear) and add it with repo_add.";
+  if (repos.length === 0) {
+    return bot.branch
+      ? `You work on the working branch ${bot.branch} but have no git repository yet. ${adding} Then run repo_sync.`
+      : "";
+  }
   const list = repos
     .map((repo) => `${repo.url} (folder ${repo.folder}, base branch ${repo.baseBranch})`)
     .join("; ");
   return [
     repos.length === 1
       ? `You work on the git repository ${list}.`
-      : `You work on ${repos.length} git repositories: ${list}. One working branch applies to all of them; repo_status, repo_sync and repo_push act on all of them unless you name one with repository.`,
+      : `You work on ${repos.length} git repositories: ${list}. One working branch applies to all of them; repo_status, repo_sync, repo_pull and repo_push act on all of them unless you name one with repository.`,
     bot.branch
       ? `The person chose the working branch ${bot.branch}. Run repo_sync before working on code, edit and test with the shell in the repository folders it reports, commit with git in each repository you change, and publish with repo_push.`
       : "The person has not chosen a working branch yet. Before changing code, ask them to choose or type one in the Branch box above the chat.",
-    "Never create, rename or switch to a branch name of your own; only the person names branches. Never put tokens or passwords in git commands or remote URLs; repo_sync and repo_push handle credentials.",
+    adding,
+    "Never create, rename or switch to a branch name of your own; only the person names branches. Never put tokens or passwords in git commands or remote URLs; repo_sync, repo_pull and repo_push handle credentials. Use repo_pull to bring in the base branch or others' pushes; force-push with repo_push only after a rebase the person agreed to.",
     `When you finish a coding task, commit your work and run repo_push, then offer pull requests yourself: for each repository you pushed, call ask_user asking whether to open a pull request from the working branch into that repository's base branch, with the title and one-line summary you would use, and choices such as "Open pull request", "Open as draft" and "Not now". Open one only after they agree, with ado_create_pull_request (first check ado_list_pull_requests for an active one from this branch, and if one exists tell them it was updated instead). If the work came from an Azure Boards work item, pass its id in workItemRefs to link it. If the Azure DevOps tools are missing, tell them to connect Azure DevOps in Integrations. After "Not now", don't ask again for that repository until you push new work there.`,
   ].join(" ");
 }

@@ -87,6 +87,7 @@ import {
   ArtifactWithContentSchema,
   AvailabilityKindSchema,
   AvatarStyleSchema,
+  BOT_NAME_MAX_LENGTH,
   BotSchema,
   BotSectionName,
   BotSectionSchema,
@@ -104,6 +105,7 @@ import {
   DeploymentSettingsSchema,
   ExportManifestSchema,
   ExternalConversationPolicySchema,
+  GitBranchNameSchema,
   GroupDetailSchema,
   GroupSchema,
   IncomingBotCallSchema,
@@ -622,6 +624,19 @@ export const appContract = {
     templates: oc.output(z.array(BotTemplateListingSchema)),
     createFromTemplate: oc.input(CreateBotFromTemplateInput).output(CreateBotFromTemplateOutput),
     duplicate: oc.input(botId).output(BotSchema),
+    /**
+     * A new chat for one issue: a copy of the bot with its repositories, on the branch the
+     * person typed.
+     */
+    startIssueChat: oc
+      .input(
+        z.object({
+          botId: Id,
+          name: z.string().trim().min(1).max(BOT_NAME_MAX_LENGTH),
+          branch: GitBranchNameSchema,
+        }),
+      )
+      .output(BotSchema),
     reorder: oc.input(ReorderBotsInput).output(z.object({ ok: z.literal(true) })),
     /** Branches of the bot's repository, read with its person's git credentials. */
     repositoryBranches: oc.input(z.object({ botId: Id })).output(
@@ -638,6 +653,15 @@ export const appContract = {
           )
           .optional(),
         error: z.string().optional(),
+      }),
+    ),
+    /**
+     * Creates the person's branch on the server in each of the bot's repositories that lacks it,
+     * from that repository's base branch, with the person's git credentials.
+     */
+    createBranch: oc.input(z.object({ botId: Id, name: GitBranchNameSchema })).output(
+      z.object({
+        repositories: z.array(z.object({ folder: z.string(), created: z.boolean() })),
       }),
     ),
     update: oc.input(UpdateBotInput).output(BotSchema),
@@ -930,6 +954,27 @@ export const appContract = {
       )
       .output(z.object({ path: z.string(), diff: z.string(), truncated: z.boolean() })),
     /** Runs the person's own command in their bot's running computer, in its repository. */
+    /**
+     * The person's own git action on a repository in the bot's computer: pull the working
+     * branch, merge the base branch into it, commit every change, or push it.
+     */
+    repoAction: oc
+      .input(
+        z.discriminatedUnion("action", [
+          z.object({
+            botId: Id,
+            folder: z.string().max(300).optional(),
+            action: z.enum(["pull", "mergeBase", "push"]),
+          }),
+          z.object({
+            botId: Id,
+            folder: z.string().max(300).optional(),
+            action: z.literal("commit"),
+            message: z.string().trim().min(1).max(2000),
+          }),
+        ]),
+      )
+      .output(z.object({ ok: z.boolean(), output: z.string() })),
     run: oc
       .input(
         z.object({

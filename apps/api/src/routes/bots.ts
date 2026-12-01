@@ -5,6 +5,7 @@ import {
   archiveBot,
   botRepositoryEntries,
   checkpointAndStopComputer,
+  createRemoteBranch,
   defaultVaultItemTitle,
   forgetBotSecret,
   forgetPageShareSecrets,
@@ -302,6 +303,47 @@ export async function enqueueBotIntroRun(deps: RouterDeps, actor: Actor, bot: Bo
 export function botsRoutes(ctx: RouterContext) {
   const { deps, repos, botModelValidation, removeBot, agentImportServices, groupRepos, authed } =
     ctx;
+  /** A copy of the actor's bot on the same kind of computer, with its connector choices. */
+  async function copyBot(actor: Actor, botId: string, name: string) {
+    const source = await repos.getBot(actor, botId);
+    const copy = await repos
+      .createBot(actor, {
+        name,
+        description: source.description,
+        instructions: source.instructions,
+        notifyOnFinish: source.notifyOnFinish,
+        dailyCheckIns: source.dailyCheckIns,
+        color: source.color,
+        avatarSet: resolveBotAvatarSet(source.avatarSet),
+        avatarSetPinned: source.avatarSetPinned,
+        computerMode: source.computer?.scope === "dedicated" ? "dedicated" : "team",
+        modelProvider: source.modelProvider,
+        modelId: source.modelId,
+        thinkingLevel: source.thinkingLevel,
+        disabledBuiltinTools: source.disabledBuiltinTools,
+        replyMode: source.replyMode,
+      })
+      .catch((error: unknown) => {
+        throw mapSpaceLifecycleError(error);
+      });
+    const assignments = await deps.prisma.botMcpServer.findMany({
+      where: { botId: source.id, spaceId: actor.spaceId, userId: actor.userId },
+    });
+    if (assignments.length) {
+      await deps.prisma.botMcpServer.createMany({
+        data: assignments.map((assignment) => ({
+          spaceId: actor.spaceId,
+          userId: actor.userId,
+          botId: copy.id,
+          serverId: assignment.serverId,
+          allowAllTools: assignment.allowAllTools,
+          allowedTools: assignment.allowedTools as Prisma.InputJsonValue,
+        })),
+      });
+    }
+    return { source, copy };
+  }
+
   return {
     bots: {
       list: authed.bots.list.handler(async ({ context }) => repos.listBots(context.actor)),
@@ -362,46 +404,28 @@ export function botsRoutes(ctx: RouterContext) {
       }),
       duplicate: authed.bots.duplicate.handler(async ({ context, input }) => {
         const source = await repos.getBot(context.actor, input.botId);
-        const duplicate = await repos
-          .createBot(context.actor, {
-            name: duplicateBotName(source.name),
-            description: source.description,
-            instructions: source.instructions,
-            notifyOnFinish: source.notifyOnFinish,
-            dailyCheckIns: source.dailyCheckIns,
-            color: source.color,
-            avatarSet: resolveBotAvatarSet(source.avatarSet),
-            avatarSetPinned: source.avatarSetPinned,
-            computerMode: source.computer?.scope === "dedicated" ? "dedicated" : "team",
-            modelProvider: source.modelProvider,
-            modelId: source.modelId,
-            thinkingLevel: source.thinkingLevel,
-            disabledBuiltinTools: source.disabledBuiltinTools,
-            replyMode: source.replyMode,
-          })
-          .catch((error: unknown) => {
-            throw mapSpaceLifecycleError(error);
-          });
-        const assignments = await deps.prisma.botMcpServer.findMany({
-          where: {
-            botId: source.id,
-            spaceId: context.actor.spaceId,
-            userId: context.actor.userId,
+        return (await copyBot(context.actor, input.botId, duplicateBotName(source.name))).copy;
+      }),
+      startIssueChat: authed.bots.startIssueChat.handler(async ({ context, input }) => {
+        // A new chat for one issue: the bot's copy, on its computer (sharing its clones there),
+        // with its repositories and the branch the person typed.
+        const row = await deps.prisma.bot.findFirst({
+          where: { id: input.botId, spaceId: context.actor.spaceId, userId: context.actor.userId },
+          select: { repos: true, repoUrl: true, repoBaseBranch: true },
+        });
+        if (!row) throw new IsolationError();
+        const { copy } = await copyBot(context.actor, input.botId, input.name);
+        await deps.prisma.bot.update({
+          where: { id: copy.id },
+          data: {
+            repos: botRepositories(row) as Prisma.InputJsonValue,
+            repoBranch: input.branch,
           },
         });
-        if (assignments.length) {
-          await deps.prisma.botMcpServer.createMany({
-            data: assignments.map((assignment) => ({
-              spaceId: context.actor.spaceId,
-              userId: context.actor.userId,
-              botId: duplicate.id,
-              serverId: assignment.serverId,
-              allowAllTools: assignment.allowAllTools,
-              allowedTools: assignment.allowedTools as Prisma.InputJsonValue,
-            })),
-          });
-        }
-        return duplicate;
+        await syncBranchBuildWatches(deps, context.actor, copy.id);
+        const bot = (await repos.listBots(context.actor)).find((entry) => entry.id === copy.id);
+        if (!bot) throw new IsolationError();
+        return bot;
       }),
       reorder: authed.bots.reorder.handler(async ({ context, input }) => {
         await repos.reorderBots(context.actor, input.botIds);
@@ -451,6 +475,58 @@ export function botsRoutes(ctx: RouterContext) {
           ...(failed.length
             ? { error: failed.map((repo) => `${repo.folder}: ${repo.error}`).join("; ") }
             : {}),
+        };
+      }),
+      createBranch: authed.bots.createBranch.handler(async ({ context, input }) => {
+        const bot = await deps.prisma.bot.findFirst({
+          where: { id: input.botId, spaceId: context.actor.spaceId },
+          select: { userId: true, repos: true, repoUrl: true, repoBaseBranch: true },
+        });
+        if (!bot) throw new IsolationError();
+        if (bot.userId !== context.actor.userId) {
+          throw new ORPCError("FORBIDDEN", {
+            message: "Only the bot's owner can create branches.",
+          });
+        }
+        const entries = botRepositoryEntries(botRepositories(bot));
+        if (entries.length === 0) {
+          throw new ORPCError("BAD_REQUEST", { message: "The bot has no repositories." });
+        }
+        // Each repository at once; one that already has the branch keeps it as it is.
+        const results = await Promise.all(
+          entries.map(async (entry) => {
+            try {
+              const credential = await repositoryCredential(
+                { prisma: deps.prisma, secretStore: deps.secrets },
+                context.actor,
+                entry.url,
+              );
+              const existing = await listRemoteBranches(entry.url, credential);
+              if (existing.includes(input.name)) return { folder: entry.folder, created: false };
+              if (!existing.includes(entry.baseBranch)) {
+                return { folder: entry.folder, error: `base branch ${entry.baseBranch} not found` };
+              }
+              await createRemoteBranch(entry.url, credential, entry.baseBranch, input.name);
+              return { folder: entry.folder, created: true };
+            } catch (error) {
+              return {
+                folder: entry.folder,
+                error: error instanceof Error ? error.message : "could not create the branch",
+              };
+            }
+          }),
+        );
+        const failed = results.filter((result) => "error" in result);
+        if (failed.length) {
+          throw new ORPCError("BAD_REQUEST", {
+            message: failed.map((result) => `${result.folder}: ${result.error}`).join("; "),
+          });
+        }
+        return {
+          repositories: results.map((result) => ({
+            folder: result.folder,
+            created: "created" in result && result.created === true,
+          })),
         };
       }),
       update: authed.bots.update.handler(async ({ context, input }) => {
